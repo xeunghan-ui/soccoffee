@@ -3289,7 +3289,7 @@ function renderSessions(resetLimit){
       <td style="padding-left:14px;font-weight:700;color:#2d3748;white-space:nowrap">${s.date}</td>
       <td><span class="day-badge${isWed?' wed':''}">${dow}요일</span></td>
       <td><span class="type-badge type-${s.type}">${typeLabel(s.type)}</span></td>
-      <td><span class="att-ratio"><span class="present">${cnt}</span><span class="total"> / ${denom}명</span></span><span style="font-size:9px;color:#94a3b8;margin-left:3px">멤버</span>${guests>0?`<span style="font-size:10px;color:#7c3aed;margin-left:5px">+게스트 ${guests} · 총 ${cnt+guests}명</span>`:''}</td>
+      <td><span class="att-ratio"><span class="present">${cnt}</span><span class="total"> / ${denom}명</span></span><span style="font-size:9px;color:#94a3b8;margin-left:3px">멤버</span>${guests>0?`<span style="font-size:10px;color:#7c3aed;margin-left:5px">+게스트 ${guests} · 총 ${cnt+guests}명</span>`:''}${lmaList.length?`<span style="font-size:10px;font-weight:700;color:#d97706;margin-left:5px;white-space:nowrap">⚡당일 불참 ${lmaList.length}</span>`:''}</td>
       <td style="color:#718096;font-size:11px">${s.notes||'-'}</td>
       <td style="padding-right:14px;white-space:nowrap">
         <span class="expand-icon${isExpanded?' expanded':''}">▼</span>

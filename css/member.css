@@ -190,7 +190,7 @@
   .empty .big { font-size: 40px; margin-bottom: 10px; }
 
   .toast {
-    position: fixed; left: 50%; bottom: calc(var(--navh) + 18px); transform: translateX(-50%) translateY(20px);
+    position: fixed; left: 50%; bottom: calc(var(--navh) + 18px - var(--vvfix, 0px)); transform: translateX(-50%) translateY(20px);
     background: var(--coffee); color: #fff; padding: 13px 22px; border-radius: 30px;
     font-size: 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.2);
     opacity: 0; pointer-events: none; transition: all .25s; z-index: 300;
@@ -367,7 +367,7 @@
   .att-row .st-set .st { padding: 4px 9px; opacity: .35; }
   .att-row .st-set .st.on { opacity: 1; }
   /* 운영진 일괄 수정: 저장 바 + 변경(미저장) 표시 */
-  .save-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--navh) + 8px); max-width: 456px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; background: var(--green, var(--line)); color: var(--sand, #ddd6b6); border-radius: 12px; padding: 13px 16px; box-shadow: 0 8px 28px rgba(0,0,0,.4); z-index: 250; }
+  .save-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--navh) + 8px - var(--vvfix, 0px)); max-width: 456px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; background: var(--green, var(--line)); color: var(--sand, #ddd6b6); border-radius: 12px; padding: 13px 16px; box-shadow: 0 8px 28px rgba(0,0,0,.4); z-index: 250; }
   .save-bar .save-n { font-size: 13px; font-weight: 800; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .save-bar .sb-actions { display: flex; gap: 8px; flex: 0 0 auto; }
   .save-bar button { font-family: inherit; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 800; cursor: pointer; font-size: 13px; }
@@ -706,7 +706,7 @@
        body = 세로 flex + 최소 화면 높이 / .wrap = 남는 공간을 전부 차지 / 네비 = 흐름의 마지막 요소.
      내용이 적으면 .wrap이 늘어나 네비를 바닥까지 밀고, 길면 sticky가 바닥에 붙인다.
      어느 경우든 네비는 '화면 바닥' 아니면 '문서 바닥'이라 뜰 자리가 없다. */
-  body { padding-bottom: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  body { padding-bottom: var(--navh); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
   /* ⚠️ width:100% 필수. 세로 flex에서 좌우 margin:auto 가 있으면 align-items:stretch 가 무효가 되어
      .wrap 이 '내용 크기'로 줄어든다 → 탭마다 페이지 가로폭이 들쭉날쭉해진다.
      width:100% 를 줘야 max-width:480px 까지 채운 뒤 가운데 정렬된다. (.bottomnav 도 같은 이유) */
@@ -717,8 +717,13 @@
   #ptrBar.ready { background: linear-gradient(180deg, var(--accent), transparent); }
   /* 홈 현황 카드: 상태 줄이 감춰지면 첫 블록의 상단 구분선이 카드 맨 위에 떠 보인다 — 제거 */
   .home-c2 > *:first-child { margin-top: 0 !important; padding-top: 0 !important; border-top: none !important; }
-  .bottomnav { position: sticky; bottom: 0; z-index: 150;
-    width: 100%; max-width: 480px; margin: 0 auto; flex-shrink: 0;
+  /* ⚠️ 2026-11-26 갈아엎음: 하단 바를 '실제 화면 바닥'에 JS로 붙인다.
+     아이폰 홈 화면 앱은 페이지가 생각하는 화면(레이아웃 뷰포트)이 실제 화면보다 짧게 잡힐 때가 있어서,
+     sticky든 fixed든 bottom:0 이 화면 중간·위쪽에 걸렸다(30회 제보). CSS 단위(vh·dvh)도 같은 값을 써서 못 믿는다.
+     → fixed bottom:0 이 실제로 놓이는 위치를 탐침으로 재고, 실제 화면 바닥(홈 화면 앱=screen 높이, 그 외=visualViewport)과의
+       차이(--vvfix)만큼 아래로 내린다(js: fixBottomBars). 토스트·저장 바·← 버튼도 같은 값을 쓴다. */
+  .bottomnav { position: fixed; left: 0; right: 0; bottom: calc(0px - var(--vvfix, 0px)); z-index: 150;
+    width: 100%; max-width: 480px; margin: 0 auto;
     display: flex; background: var(--deep); border-top: 1px solid var(--line);
     border-left: 1px solid var(--line); border-right: 1px solid var(--line);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
@@ -730,7 +735,7 @@
   /* 하단 왼편 뒤로가기 플로팅 버튼 — 홈에서는 숨김(홈 화면 앱엔 브라우저 뒤로가기가 없음. 2026-08-25 총괄) */
   .back-fab { position: fixed; z-index: 140;
     left: max(12px, calc(50% - 240px + 12px));   /* 본문 컨테이너(max 480px) 왼쪽에 정렬 */
-    bottom: calc(66px + env(safe-area-inset-bottom));
+    bottom: calc(66px + env(safe-area-inset-bottom) - var(--vvfix, 0px));
     width: 44px; height: 44px; border-radius: 50%;
     border: 1px solid var(--line); background: rgba(16,32,22,.88); color: var(--gold);
     font-size: 20px; line-height: 1; cursor: pointer; font-family: inherit;

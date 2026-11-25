@@ -5648,6 +5648,40 @@ async function checkAppUpdate(){
   } catch(e){ return false; }
 }
 // 캐시를 비켜 가는 새로고침 — location.reload()는 HTTP 캐시(index.html, 10분)를 그대로 쓸 수 있어 ?r= 를 붙여 새로 받는다
+// 하단 고정 요소를 '실제 화면 바닥'에 붙이기 (2026-11-26 갈아엎음, css .bottomnav 주석 참고)
+//  · 탐침: fixed bottom:0 요소가 실제로 놓이는 y (= 브라우저가 생각하는 화면 바닥)
+//  · 목표: 홈 화면 앱이면 기기 화면 높이(screen), 아니면 visualViewport 바닥. 입력 중(키보드)엔 visualViewport.
+//  · 차이를 --vvfix 로 → 하단 바·← 버튼·토스트·저장 바가 그만큼 내려간다. 정상 기기에선 0.
+let VVFIX = 0;
+const fixBottomBars = (() => {
+  let probe = null, raf = 0;
+  function run(){
+    raf = 0;
+    try {
+      if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;pointer-events:none;visibility:hidden'; document.body.appendChild(probe); }
+      const at = probe.getBoundingClientRect().top;
+      const vv = window.visualViewport;
+      const ae = document.activeElement;
+      const typing = !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+      let target;
+      if (IS_STANDALONE && !typing) {
+        const land = window.matchMedia && matchMedia('(orientation: landscape)').matches;
+        target = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+      } else if (IS_STANDALONE) target = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      else target = at;   // 일반 브라우저(사파리 등)는 브라우저가 알아서 하게 둔다 — 보정 안 함
+      let gap = Math.round(target - at);
+      if (!isFinite(gap) || Math.abs(gap) < 2 || Math.abs(gap) > 500) gap = 0;   // 오차·이상값은 무시
+      if (gap !== VVFIX) { VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px'); }
+    } catch(e){}
+  }
+  const go = () => { if (!raf) raf = requestAnimationFrame(run); };
+  ['resize','orientationchange','pageshow','scroll','focusin','focusout'].forEach(ev => window.addEventListener(ev, go, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { go(); setTimeout(go, 300); } });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', go); visualViewport.addEventListener('scroll', go); }
+  setInterval(go, 1500);   // 아이폰이 이벤트 없이 높이를 바꾸는 경우 대비(가벼운 측정 1번)
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { go(); setTimeout(go, 500); }); else { go(); setTimeout(go, 500); }
+  return go;
+})();
 // 화면 진단 — 하단 바가 바닥에서 떠 보이는 문제(아이폰 홈 화면 앱)를 추측 대신 실측으로 잡기 위한 값 모음 (2026-11-01)
 function showScreenDiag(){
   const px = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:-9999px;width:1px;height:' + css; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return Math.round(h); };
@@ -5661,6 +5695,7 @@ function showScreenDiag(){
     ['safe top', env('safe-area-inset-top')], ['safe bottom', env('safe-area-inset-bottom')],
     ['body 높이', Math.round(document.body.getBoundingClientRect().height)], ['문서 높이', document.documentElement.scrollHeight], ['scrollY', Math.round(scrollY)],
     ['하단바 top/bottom', nb ? Math.round(nb.top) + ' / ' + Math.round(nb.bottom) : '-'],
+    ['하단 보정(vvfix)', VVFIX + 'px'],
   ];
   let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
   h.innerHTML = `<div class="mm-back" onclick="if(event.target===this)closeMemberCard()"><div class="mm-box">

@@ -3525,11 +3525,15 @@ async function onboardAdd(id){
   if (!tb || !Array.isArray(tb.players)) { toast('팀빌더를 불러오지 못했어요'); return; }
   if (tb.players.some(p => p.name === q.name && (p.status||'active') !== 'former')) { toast(`'${q.name}' 이름이 이미 명단에 있어요 — 팀빌더에서 확인해 주세요`); return; }
   let jersey = q.jersey;
-  const taken = tb.players.some(p => (p.status||'active')!=='former' && p.jersey!=null && Number(p.jersey)===Number(jersey));
-  if (taken) {
-    const alt = prompt(`${jersey}번은 이미 쓰고 있어요. 다른 번호를 넣어주세요 (비우면 번호 없이 등록)`, '');
+  // 등번호는 1~99만 (세 자리·0 불가, 2026-11-26 총괄)
+  const _jOk = j => j != null && Number(j) >= 1 && Number(j) <= 99;
+  const taken = j => tb.players.some(p => (p.status||'active')!=='former' && p.jersey!=null && Number(p.jersey)===Number(j));
+  while (!_jOk(jersey) || taken(jersey)) {
+    const why = !_jOk(jersey) ? `${jersey}번은 쓸 수 없어요(1~99만).` : `${jersey}번은 이미 쓰고 있어요.`;
+    const alt = prompt(`${why} 다른 번호를 넣어주세요 (비우면 번호 없이 등록)`, '');
     if (alt === null) return;
-    jersey = /^\d{1,3}$/.test(alt.trim()) ? Number(alt.trim()) : null;
+    if (!alt.trim()) { jersey = null; break; }
+    jersey = /^\d{1,2}$/.test(alt.trim()) ? Number(alt.trim()) : alt.trim();
   }
   const today = todayStr();
   tb.players.push({ id: Date.now(), name: q.name, gender: q.gender || '남', tier: 3, status: 'active', joinDate: today,

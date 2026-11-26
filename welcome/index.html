@@ -123,7 +123,7 @@
       <label>전화번호 <em>*</em></label>
       <input type="text" id="fPhone" inputmode="tel" maxlength="20" placeholder="010-0000-0000" required autocomplete="tel">
       <label>희망 등번호 <em>*</em></label>
-      <input type="text" id="fJersey" inputmode="numeric" maxlength="3" placeholder="0~999" required>
+      <input type="text" id="fJersey" inputmode="numeric" maxlength="2" placeholder="1~99" required>
       <p class="hint" id="jerseyHint">숫자만 입력. 이미 쓰는 번호면 알려드려요.</p>
       <details class="used" id="usedBox"><summary>이미 사용 중인 번호 보기 <span id="usedCnt"></span></summary><div class="nums" id="usedNums">불러오는 중…</div></details>
       <label>포지션 <span class="opt">(선택)</span></label>
@@ -189,7 +189,7 @@ function copyAcct(){
 document.addEventListener('input', e => {
   if (e.target && e.target.id === 'fJersey') {
     const h = document.getElementById('jerseyHint'), v = e.target.value.trim();
-    if (!/^\d{1,3}$/.test(v)) { h.textContent = '숫자만 입력. 이미 쓰는 번호면 알려드려요.'; h.style.color = ''; return; }
+    if (!/^([1-9]\d?)$/.test(v)) { h.textContent = '1~99 사이 숫자만 (세 자리 불가). 이미 쓰는 번호면 알려드려요.'; h.style.color = ''; return; }
     document.querySelectorAll('#usedNums b').forEach(b => { const hit = Number(b.dataset.n) === Number(v); b.style.borderColor = hit ? '#E0A530' : ''; b.style.color = hit ? '#E0A530' : ''; });
     if (usedNums && usedNums.has(Number(v))) { h.textContent = v + '번은 이미 사용 중이에요 — 다른 번호를 골라주세요.'; h.style.color = '#E0A530'; document.getElementById('usedBox').open = true; }
     else { h.textContent = v + '번 사용 가능!'; h.style.color = '#46b381'; }
@@ -208,7 +208,7 @@ async function submitForm(e){
   if (!phone) return false;
   if (!eL || !eF) { alert('로마자 성과 이름을 모두 입력해 주세요. (회원증·유니폼에 쓰여요)'); return false; }
   if (!gender) { alert('성별을 선택해 주세요.'); return false; }
-  if (!/^\d{1,3}$/.test(jersey)) { alert('희망 등번호를 숫자로 입력해 주세요.'); return false; }
+  if (!/^([1-9]\d?)$/.test(jersey)) { alert('희망 등번호는 1~99 사이 숫자로 입력해 주세요. (세 자리 번호는 안 돼요)'); return false; }
   if (usedNums && usedNums.has(Number(jersey)) && !confirm(jersey + '번은 이미 사용 중이에요. 이대로 보내면 운영진과 조정하게 돼요. 보낼까요?')) return false;
   const btn = document.getElementById('fBtn'); btn.disabled = true; btn.textContent = '보내는 중...';
   try {

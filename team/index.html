@@ -894,14 +894,45 @@ try { if (window.supabase) tbSb = window.supabase.createClient(TB_SUPA_URL, TB_S
 function setCloudLabel(t){ const el=document.getElementById('cloudLabel'); if(el) el.textContent=t; }
 function tbCloudState(){ return { players, teams, sessions, teamHistory, supplies, matches }; }
 let _tbCloudTimer=null;
+// ⚠️ 3-way 병합 저장 (2026-11-26) — 예전엔 이 페이지가 들고 있던 명단을 통째로 덮어써서,
+//    페이지를 연 뒤 앱에서 추가된 신규(임종현·이재익)가 통째로 사라졌다. 앱의 휴면 토글·매치 스코어도 같은 위험.
+//    _tbBase = 마지막으로 클라우드와 맞춘 상태. 저장 직전에 클라우드를 다시 읽어
+//      · 여기서 안 건드린 항목은 클라우드 최신값을 쓰고, 여기서 고친 항목만 내 값을 쓴다
+//      · 클라우드에만 있는 항목: 원래 있다가 여기서 지운 거면 빼고, 새로 생긴 거면 살린다
+let _tbBase=null;
+function _tbSnap(){ try{ return JSON.parse(JSON.stringify({ players, sessions, matches })); }catch(e){ return null; } }
+// 출석률 등 자동 계산 값은 '내가 고친 것'으로 치지 않는다(세션을 고치면 전원 값이 다시 계산되므로)
+const _TB_CALC=new Set(['attendance','attendanceAll','attCount','attCountAll','attTotal','attTotalAll','dormancyRate','dormancyRateYr','lmaCount','lmaRate','inPoolForYear']);
+function _tbSig(x){ try{ return JSON.stringify(x, (k,v)=>_TB_CALC.has(k)?undefined:v); }catch(e){ return ''; } }
+function _tbMerge(local, remote, base){
+  local=local||[]; remote=remote||[]; base=base||[];
+  const key=x=>String(x&&x.id), R=new Map(remote.map(x=>[key(x),x])), B=new Map(base.map(x=>[key(x),x])), L=new Set(local.map(key));
+  const out=local.map(x=>{ const k=key(x), b=B.get(k), r=R.get(k); return (r && b && _tbSig(b)===_tbSig(x)) ? r : x; });
+  remote.forEach(r=>{ const k=key(r); if(!L.has(k) && !B.has(k)) out.push(r); });
+  return out;
+}
 function cloudSavePush(){
   if(!tbSb || !appReady) return;
   clearTimeout(_tbCloudTimer);
   setCloudLabel('저장 중…');
   _tbCloudTimer=setTimeout(async ()=>{
     try{
+      let merged=false;
+      if(_tbBase){
+        try{
+          const { data:row } = await tbSb.from('club_settings').select('data').eq('id','teambuilder').maybeSingle();
+          const R = row && row.data;
+          if(R){
+            const np=_tbMerge(players, R.players, _tbBase.players), ns=_tbMerge(sessions, R.sessions, _tbBase.sessions), nm=_tbMerge(matches, R.matches, _tbBase.matches);
+            merged = JSON.stringify([np,ns,nm]) !== JSON.stringify([players,sessions,matches]);
+            players=np; sessions=ns; matches=nm;
+            if(merged){ try{ recalcAttendance(); }catch(e){} }
+          }
+        }catch(e){}
+      }
       const { error } = await tbSb.from('club_settings').upsert({ id:'teambuilder', data: tbCloudState(), updated_at:new Date().toISOString() });
-      setCloudLabel(error ? '클라우드 저장 실패' : '☁ 동기화됨');
+      if(!error){ _tbBase=_tbSnap(); if(merged){ try{ localStorage.setItem('sc5_players',JSON.stringify(players)); localStorage.setItem('sc5_sessions',JSON.stringify(sessions)); localStorage.setItem('sc5_matches',JSON.stringify(matches)); }catch(e){} try{ renderAll(); }catch(e){} } }
+      setCloudLabel(error ? '클라우드 저장 실패' : (merged ? '☁ 동기화됨(다른 기기 변경 반영)' : '☁ 동기화됨'));
     }catch(e){ setCloudLabel('클라우드 저장 실패'); }
   }, 1500);
 }
@@ -930,6 +961,7 @@ async function cloudInit(){
         localStorage.setItem('sc5_matches',JSON.stringify(matches));
       }catch(e){}
       renderAll();
+      _tbBase=_tbSnap();
       setCloudLabel('☁ 동기화됨');
     } else {
       // 클라우드에 아직 없음 → 지금 로컬 데이터를 올림(최초 1회)
@@ -1007,6 +1039,7 @@ async function confirmSiteImport(){
         if(Array.isArray(f.teamHistory)) teamHistory = f.teamHistory;
         if(Array.isArray(f.supplies))    supplies    = f.supplies;
         if(Array.isArray(f.matches))     matches     = f.matches;
+        _tbBase=_tbSnap();
       }
     }catch(e){}
   }

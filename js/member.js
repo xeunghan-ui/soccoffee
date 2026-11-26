@@ -1414,8 +1414,60 @@ async function opsLgToggleCaptain(m, id){
 async function opsLgResult(m, r){
   if (!isAdmin()) return;
   if (!(await saveLeaguePatch(m, { match: r ? { result: r, at: Date.now() } : null }))) { toast('저장 중 오류가 났어요'); return; }
+  await lgTbMatchSync(m, null);   // 승패만 기록하거나 지우면 스코어가 없으니 팀빌더 승률용 매치는 뺀다
   toast(r ? '매치 결과를 기록했어요' : '매치 결과를 지웠어요');
   await rerender(renderOps);
+}
+// 매치데이 스코어 (2026-11-26 총괄) — WHITE n : n BLACK 을 넣으면
+//  ① league[월].match = {white, black, result, date}  (홈 배너·리그 탭 표시)
+//  ② 팀빌더 matches 에 그 달 리그 매치 1건(leagueMonth 로 식별)을 넣거나 갈아끼움 → 승률·승률 랭킹에 반영 (6/24 매치와 같은 형식)
+async function lgTbMatchSync(m, score){
+  try {
+    const { data: row } = await sb.from('club_settings').select('data').eq('id','teambuilder').maybeSingle();
+    const tb = row && row.data; if (!tb) return false;
+    let ms = (tb.matches || []).filter(x => x.leagueMonth !== m);
+    if (score) {
+      const d = leagueData(m), nm = id => (ROSTER.find(p => p.id === id) || {}).name || '';
+      const W = d.white || [], B = d.black || [];
+      ms.push({ id: Date.now(), date: score.date, leagueMonth: m, black: B, white: W, blackNames: B.map(nm), whiteNames: W.map(nm), blackScore: score.black, whiteScore: score.white });
+    }
+    tb.matches = ms;
+    return await saveTeamBuilder(tb);
+  } catch(e){ return false; }
+}
+async function lgSaveScore(m, prefix){
+  if (!isAdmin()) return;
+  const v = id => { const el = document.getElementById(prefix + id); return el ? el.value.trim() : ''; };
+  const ws = v('W'), bs = v('B');
+  if (!/^\d{1,2}$/.test(ws) || !/^\d{1,2}$/.test(bs)) { toast('두 팀 점수를 숫자로 넣어주세요'); return; }
+  const w = Number(ws), b = Number(bs);
+  const d = leagueData(m);
+  if (!((d.white||[]).length && (d.black||[]).length)) { toast('먼저 리그 팀 배정을 해주세요'); return; }
+  const date = (document.getElementById(prefix + 'D') || {}).value || todayStr();
+  const result = w > b ? 'WHITE' : (b > w ? 'BLACK' : 'draw');
+  if (!(await saveLeaguePatch(m, { match: { result, white: w, black: b, date, at: Date.now() } }))) { toast('저장 중 오류가 났어요'); return; }
+  const ok = await lgTbMatchSync(m, { white: w, black: b, date });
+  toast(`WHITE ${w} : ${b} BLACK 저장${ok ? ' · 승률 반영' : ' (승률 반영 실패)'}`);
+  const opsOpen = !document.getElementById('tab-ops').classList.contains('hidden');
+  await rerender(opsOpen ? renderOps : renderHome);
+}
+function lgScoreText(mt){
+  if (!mt) return '';
+  if (mt.white != null && mt.black != null) return `WHITE ${mt.white} : ${mt.black} BLACK` + (mt.result === 'draw' ? ' · 무승부' : ` · ${mt.result} 승`);
+  return mt.result === 'draw' ? '무승부' : `${mt.result} 승`;
+}
+// 스코어 입력 칸 (홈·리그 탭 공용)
+function lgScoreForm(m, prefix, mt, date){
+  const iv = 'width:56px;text-align:center;font-size:20px;font-weight:800;padding:8px 4px';
+  return `<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0">
+      <span style="font-size:12px;font-weight:800;color:#fff">WHITE</span>
+      <input id="${prefix}W" type="number" inputmode="numeric" min="0" max="99" value="${mt && mt.white != null ? mt.white : ''}" style="${iv}">
+      <b style="color:var(--muted)">:</b>
+      <input id="${prefix}B" type="number" inputmode="numeric" min="0" max="99" value="${mt && mt.black != null ? mt.black : ''}" style="${iv}">
+      <span style="font-size:12px;font-weight:800;color:var(--gold)">BLACK</span>
+    </div>
+    <input id="${prefix}D" type="hidden" value="${(mt && mt.date) || date || todayStr()}">
+    <button class="btn accent sm" style="width:100%" onclick="lgSaveScore('${m}','${prefix}')">${mt && mt.white != null ? '스코어 수정' : '스코어 저장'}</button>`;
 }
 
 function activeMembers(monthStr) {
@@ -2700,13 +2752,30 @@ async function renderHome() {
   const _lgCaps = (_lgD.captains||[]).map(id => { const p = ROSTER.find(x=>x.id===id); return p ? p.name : null; }).filter(Boolean);
   const _lgRes = (_lgD.match && _lgD.match.result) ? _lgD.match.result : null;
   const _lgTxt = _lgNow
-    ? `${_lgMoN}월은 <b>팀 리그</b> · 21–23시${_lgMy?` · 내 팀 <b>${_lgMy}</b>`:''}${_lgRes?` · 매치 <b>${_lgRes==='draw'?'무승부':_lgRes+' 승'}</b>`:''}`
+    ? `${_lgMoN}월은 <b>팀 리그</b> · 21–23시${_lgMy?` · 내 팀 <b>${_lgMy}</b>`:''}${_lgRes?` · 매치 <b>${lgScoreText(_lgD.match)}</b>`:''}`
     : `${_lgMoN}월은 <b>일반 경기</b> · 21–23시`;
   const seasonBanner = `<div style="display:flex;align-items:center;gap:9px;padding:10px 14px;margin-bottom:12px;border-radius:12px;background:${_lgNow?'rgba(224,165,48,.12)':'transparent'};border:1px solid ${_lgNow?'var(--gold)':'var(--line)'}">
       <span style="flex-shrink:0;font-size:11px;font-weight:800;letter-spacing:.04em;padding:3px 9px;border-radius:999px;background:${_lgNow?'var(--gold)':'var(--muted)'};color:${_lgNow?'var(--bg)':'#0d1420'}">${_lgNow?'팀 리그':'일반'}</span>
       <span style="font-size:12.5px;color:var(--cream);line-height:1.4">${_lgTxt}</span>
       ${_lgNow?`<button onclick="showLeagueInfo()" aria-label="팀 리그 안내" style="flex-shrink:0;margin-left:auto;width:19px;height:19px;border-radius:50%;border:1px solid var(--gold);background:transparent;color:var(--gold);font-size:11px;font-weight:800;line-height:1;cursor:pointer;padding:0;font-family:inherit">?</button>`:''}
     </div>`;
+  // 매치데이 스코어 입력 — 리그 달 세션 당일부터 3일 동안, 총괄에게만 (2026-11-26 총괄)
+  let lgScoreHome = '';
+  if (isAdmin() && _lgNow && ((_lgD.white||[]).length && (_lgD.black||[]).length)) {
+    try {
+      const _t = todayStr(), _d3 = new Date(); _d3.setDate(_d3.getDate() - 3);
+      const _from = `${_d3.getFullYear()}-${String(_d3.getMonth()+1).padStart(2,'0')}-${String(_d3.getDate()).padStart(2,'0')}`;
+      const _md = (await getSessions()).filter(s => s.date && s.date.startsWith(_lgM) && s.date <= _t && s.date >= _from).map(s => s.date).sort().pop();
+      if (_md) {
+        const _mt = _lgD.match || null;
+        lgScoreHome = `<div class="card" style="padding:14px 16px;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:14px;color:#ece6d2">${_lgMoN}월 매치 스코어</b><span style="font-size:12px;color:var(--muted)">${_md.slice(5).replace('-','/')} 매치 · 총괄만 보여요</span></div>
+          ${_mt && _mt.white != null ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">저장됨: ${lgScoreText(_mt)}</div>` : ''}
+          ${lgScoreForm(_lgM, 'hmScore', _mt, _md)}
+        </div>`;
+      }
+    } catch(e){}
+  }
   let lgApplyHome = '';
   const _lgNext = statusMonth();
   if (isLeague(_lgNext) && dormFeatureOn() && new Date().getDate() >= 15 && meActive) {
@@ -2804,7 +2873,7 @@ async function renderHome() {
     }
   } catch(e){}
   // 회원증은 홈에 두지 않는다 — 제휴가 아직 확정 전이라 노출 최소화, 더보기 > 설정에만 둔다 (2026-09-18 총괄)
-  let html = seasonBanner + lgApplyHome + dash + badgeHome + voteHome + dash2 + uniHome + `<div class="section-title">다가오는 매치</div>`;
+  let html = seasonBanner + lgScoreHome + lgApplyHome + dash + badgeHome + voteHome + dash2 + uniHome + `<div class="section-title">다가오는 매치</div>`;
   html += sessions.length > 1
     ? `<div class="sess-carousel" id="sessCarousel" onscroll="updateSessDots()">${sessCards.join('')}</div>
        <div class="sess-dots">
@@ -5057,8 +5126,9 @@ async function renderOps() {
       </div>
       <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
         <b style="color:#ece6d2;font-size:13px">매치 결과 (월 1매치)</b>
-        <div class="hint" style="margin:2px 0 8px">경기 후 결과만 기록해요. 홈 배너에 표시됩니다.</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">${_mrBtn('WHITE','WHITE 승')}${_mrBtn('draw','무승부')}${_mrBtn('BLACK','BLACK 승')}${_mr?`<button class="btn ghost sm" style="color:var(--red)" onclick="opsLgResult('${_lgOpsM}',null)">지우기</button>`:''}</div>
+        <div class="hint" style="margin:2px 0 8px">스코어를 넣으면 홈 배너에 나오고 승률에도 반영돼요. 스코어 없이 승패만 남기려면 아래 버튼.${_mr?` <b style="color:#ece6d2">현재: ${lgScoreText(_ld.match)}</b>`:''}</div>
+        ${lgScoreForm(_lgOpsM, 'opScore', _ld.match || null, null)}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${_mrBtn('WHITE','WHITE 승')}${_mrBtn('draw','무승부')}${_mrBtn('BLACK','BLACK 승')}${_mr?`<button class="btn ghost sm" style="color:var(--red)" onclick="opsLgResult('${_lgOpsM}',null)">지우기</button>`:''}</div>
       </div>`;
   }
   const bodyMap = { notice:secNotice, session:secSession, roster:secRoster, dues:secDues, vote:secVote, push:secPush, league:secLeague, partner:secPartner, cap:secCap };

@@ -3553,6 +3553,11 @@ async function onboardAdd(id){
   toast(`${q.name} 명단에 추가했어요 — 이제 로그인할 수 있어요`);
   await rerender(renderOps);
 }
+let NEW_CONTACTS = [];
+function copyNewContacts(){
+  const txt = NEW_CONTACTS.map(c => `${c.name} ${c.phone}`).join('\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast(`${NEW_CONTACTS.length}명 연락처를 복사했어요`), () => prompt('복사해서 쓰세요', txt));
+}
 async function onboardDone(id){
   if (!isAdmin()) return;
   if (!confirm('명단에 추가하지 않고 목록에서만 내릴까요?')) return;
@@ -4955,8 +4960,28 @@ async function renderOps() {
       <div class="hint" style="margin:2px 0 8px">연락 후 팀빌더에 등록하고 '처리'를 눌러요.</div>
       ${_jr.map(q => `<div class="dues-row"><span class="nm" style="min-width:0">${esc(q.name)} <span class="cnt-tag">${esc(q.gender||'?')}</span>${q.jersey!=null?` <span class="cnt-tag">희망 ${q.jersey}번</span>`:''}<span class="hint" style="display:block;margin:0">${esc(q.phone||'')}${q.note?` · ${esc(q.note)}`:''}</span></span><button class="btn ghost sm" onclick="joinReqDone(${q.id})">처리</button></div>`).join('')}
     </div>` : '';
+  // 신규 회원 연락처 — 처리된 등록도 최근 3개월은 다시 볼 수 있게 (2026-11-27 총괄)
+  let _nc = [];
+  try { if (USE_DB) {
+    const since = new Date(Date.now() - 92*864e5).toISOString();
+    const [a, b] = await Promise.all([
+      sb.from('member_onboard').select('name,gender,phone,created_at').eq('status','done').gte('created_at', since),
+      sb.from('join_requests').select('name,gender,phone,created_at').eq('status','done').gte('created_at', since)]);
+    _nc = [...(a.data||[]), ...(b.data||[])].filter(q => q.phone).sort((x,y) => String(y.created_at).localeCompare(String(x.created_at)));
+  } } catch(e){}
+  const _ncName = n => { const p = PLAYERS.find(x => x.name === n) || PLAYERS.find(x => n && n.length >= 2 && x.name.endsWith(n)); return p ? p.name : n; };
+  const _ncFmt = ph => { const d = String(ph||'').replace(/[^0-9]/g,''); return d.length === 11 ? d.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3') : String(ph||''); };
+  NEW_CONTACTS = _nc.map(q => ({ name: _ncName(q.name), phone: _ncFmt(q.phone), gender: q.gender, at: String(q.created_at||'').slice(0,10) }));
+  const _ncHtml = NEW_CONTACTS.length ? `
+    <details id="opsNewContacts" style="margin:0 0 16px;border-bottom:1px solid var(--line);padding-bottom:12px">
+      <summary style="cursor:pointer;font-weight:700;color:#ece6d2">신규 회원 연락처 <span class="cnt-tag">${NEW_CONTACTS.length}</span> <span class="hint" style="font-weight:400">최근 3개월 · 처리 완료</span></summary>
+      <div style="margin-top:8px">
+      ${NEW_CONTACTS.map(c => `<div class="dues-row"><span class="nm" style="min-width:0">${esc(c.name)} <span class="cnt-tag">${esc(c.gender||'?')}</span><span class="hint" style="display:block;margin:0">${c.at.slice(5).replace('-','/')} 등록</span></span><a href="tel:${esc(c.phone.replace(/[^0-9+]/g,''))}" style="color:var(--accent);font-weight:700;white-space:nowrap">${esc(c.phone)}</a></div>`).join('')}
+      <button type="button" class="btn ghost sm" style="width:100%;margin-top:10px" onclick="copyNewContacts()">전체 복사</button>
+      </div>
+    </details>` : '';
   const secRoster = `
-    <div id="opsJoinSec" style="border-radius:12px">${_obHtml}${_jrHtml}${(!_obHtml && !_jrHtml) ? '' : ''}</div>
+    <div id="opsJoinSec" style="border-radius:12px">${_obHtml}${_jrHtml}${_ncHtml}</div>
     <div class="ops-row" style="border:none;padding:0 0 12px">
       <div style="min-width:0"><b style="color:#ece6d2">이번 달 팀 구분 (WHITE/BLACK)</b><div class="hint" style="margin:0">끄면 홈·참석이 전체 명단으로 표시돼요</div></div>
       <button class="dues-badge toggle ${teamSplitOn?'paid':'unpaid'}" style="flex-shrink:0" onclick="opsToggleTeamSplit()">${teamSplitOn?'사용 중':'미사용'}</button>

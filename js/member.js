@@ -5738,11 +5738,14 @@ const fixBottomBars = (() => {
       const ae = document.activeElement;
       const typing = !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
       let target;
-      if (IS_STANDALONE && !typing) {
+      // ⚠️ 아이폰 홈 화면 앱에서만 보정. 안드로이드는 screen 높이에 상태바·시스템 내비게이션 바까지 포함돼서
+      //    그 기준으로 내리면 하단 바가 화면 밖으로 밀려 '안 보였다'(2026-11-27 제보). 안드로이드·일반 브라우저는 보정 안 함.
+      const iosApp = IS_IOS && IS_STANDALONE;
+      if (iosApp && !typing) {
         const land = window.matchMedia && matchMedia('(orientation: landscape)').matches;
         target = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-      } else if (IS_STANDALONE) target = vv ? vv.offsetTop + vv.height : window.innerHeight;
-      else target = at;   // 일반 브라우저(사파리 등)는 브라우저가 알아서 하게 둔다 — 보정 안 함
+      } else if (iosApp) target = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      else target = at;
       let gap = Math.round(target - at);
       if (!isFinite(gap) || Math.abs(gap) < 2 || Math.abs(gap) > 500) gap = 0;   // 오차·이상값은 무시
       if (gap !== VVFIX) { VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px'); }

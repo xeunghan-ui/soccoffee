@@ -5747,6 +5747,9 @@ const fixBottomBars = (() => {
       } else if (iosApp) target = vv ? vv.offsetTop + vv.height : window.innerHeight;
       else target = at;
       let gap = Math.round(target - at);
+      // 그 외 기기(안드로이드·카톡/인스타 인앱 브라우저 등): 하단 바가 '보이는 화면' 아래로 밀려 있을 때만 위로 끌어올린다.
+      // 아래로 내리는 보정은 절대 안 함(2026-11-27: 안드로이드 인앱 브라우저에서 하단 바가 안 보인다는 제보)
+      if (!iosApp && vv) { const up = Math.round(vv.offsetTop + vv.height - at); gap = (vv.scale && vv.scale > 1.05) ? 0 : Math.min(0, up); }
       if (!isFinite(gap) || Math.abs(gap) < 2 || Math.abs(gap) > 500) gap = 0;   // 오차·이상값은 무시
       if (gap !== VVFIX) { VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px'); }
     } catch(e){}

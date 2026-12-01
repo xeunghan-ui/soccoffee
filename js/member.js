@@ -3435,7 +3435,7 @@ function updateGuestDom(sid){
   set('attGuestNum', gaCount);
   set('attYesNum', b.yesM + gaCount);   // 참석 = 멤버 + 게스트
   if (_attRows) { _attRows.yes = attYesRowsHtml(sid, _attRows.yesM||''); if (attFilter==='yes' && !attTeamView) { const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = _attRows.yes; } }
-  set('attRosterStat', `참석 ${b.yesM+gaCount}/${b.membersLen}명`);
+  set('attRosterStat', attStatText(attFilter));
   const mn=document.getElementById('gxMinus'); if(mn) mn.disabled = gx<=0;
   if (attFilter==='guest') { if(_attRows) _attRows.guest = guestRowsHtml(sid); const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = guestRowsHtml(sid); }
 }
@@ -4021,8 +4021,17 @@ function setAttFilter(st){
   }
   const b = document.getElementById('attListBody'); if (b && _attRows) b.innerHTML = _attRows[st] || '';
   const lbl = document.getElementById('attFilterLabel'); if (lbl) lbl.textContent = ({yes:'참석',no:'불참',maybe:'미정',none:'미응답',guest:'게스트'})[st] || '명단';
+  const rs = document.getElementById('attRosterStat'); if (rs) rs.textContent = attStatText(st);
   document.querySelectorAll('.att-counts .att-cnt').forEach(c=>c.classList.toggle('sel', c.classList.contains(st)));
   const gw = document.getElementById('apGuestWrap'); if (gw) gw.style.display = (st==='guest' && isAdmin()) ? 'block' : 'none';   // 게스트는 참석 명단에 합쳐 보여주므로, 취소 버튼 카드는 운영진·게스트 필터에서만
+}
+// 명단 제목 옆 숫자 — 선택한 칸(참석·불참·미정·미응답·게스트)에 맞춰 'N/전체명' (2026-12-01 총괄)
+function attStatText(st){
+  const b = _attBase; if (!b) return '';
+  const ga = b.gaMember + (GUEST_EXTRA[b.sid]||0);
+  if (st === 'guest') return `${ga}명`;
+  const n = ({ yes: b.yesM + ga, no: b.no, maybe: b.maybe, none: b.membersLen - b.yesM - b.no - b.maybe })[st];
+  return n == null ? '' : `${n}/${b.membersLen}명`;
 }
 // 참석 명단 행 = 멤버 참석 + (구분선) 게스트. 게스트가 없으면 멤버만
 function attYesRowsHtml(sid, memberRows){
@@ -4262,7 +4271,7 @@ async function renderAtt() {
     </div>
     <div class="card" style="margin-top:10px">
       <div class="section-title" style="margin:0 0 8px;display:flex;justify-content:space-between;align-items:center">
-        <span><span id="attFilterLabel">${({yes:'참석',no:'불참',maybe:'미정',none:'미응답',guest:'게스트'})[attFilter]||'명단'}</span> 명단 <span id="attRosterStat" style="font-size:12px;color:var(--muted);font-weight: 600">참석 ${yesM+gaCount}/${members.length}명</span></span>
+        <span><span id="attFilterLabel">${({yes:'참석',no:'불참',maybe:'미정',none:'미응답',guest:'게스트'})[attFilter]||'명단'}</span> 명단 <span id="attRosterStat" style="font-size:12px;color:var(--muted);font-weight: 600">${attStatText(attFilter)}</span></span>
         ${(teamSplitOn||_lgSess)?`<button class="btn ghost sm" onclick="toggleAttTeam()">${attTeamView?'전체 보기':'팀별 보기'}</button>`:''}
       </div>
       <div class="att-list" id="attListBody">${listHtml}</div>

@@ -2725,8 +2725,8 @@ async function renderHome() {
       <div class="where">${sessPlaceHtml(s)}</div>
       <div class="att-mini">
         ${isAdmin()
-          ? `<span><b>${c.yes}</b> 참석</span><span><b>${c.no}</b> 불참</span><span><b>${c.maybe}</b> 미정</span><span style="opacity:.6">응답 ${c.responded}/${c.total}</span>`
-          : `<span><b>${c.yes}</b> 참석</span><span><b>${c.maybe}</b> 미정</span>`}
+          ? `<span><b>${c.yes+guestCountOf(s.id)}</b> 참석${guestCountOf(s.id)?` <span style="opacity:.7;font-size:.9em">(게스트 ${guestCountOf(s.id)})</span>`:''}</span><span><b>${c.no}</b> 불참</span><span><b>${c.maybe}</b> 미정</span><span style="opacity:.6">응답 ${c.responded}/${c.total}</span>`
+          : `<span><b>${c.yes+guestCountOf(s.id)}</b> 참석${guestCountOf(s.id)?` <span style="opacity:.7;font-size:.9em">(게스트 ${guestCountOf(s.id)})</span>`:''}</span><span><b>${c.maybe}</b> 미정</span>`}
         <span style="margin-left:auto"><a href="#" onclick="openAtt('${s.id}');return false;" style="color:var(--bg);text-decoration:underline">참석 체크 →</a></span>
       </div>
     </div>`;
@@ -3432,7 +3432,10 @@ function updateGuestDom(sid){
   const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
   set('gxNum', gx);
   set('gHdr', `게스트 ${gaCount}명`);
-  set('attGuestNum', gaCount);   // 게스트는 멤버 참석과 별도 카운트
+  set('attGuestNum', gaCount);
+  set('attYesNum', b.yesM + gaCount);   // 참석 = 멤버 + 게스트
+  set('attYesSub', `게스트 ${gaCount} 포함`); { const ys=document.getElementById('attYesSub'); if(ys) ys.style.display = gaCount ? '' : 'none'; }
+  if (_attRows) { _attRows.yes = attYesRowsHtml(sid, _attRows.yesM||''); if (attFilter==='yes' && !attTeamView) { const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = _attRows.yes; } }
   set('attRosterStat', `멤버 ${b.yesM+b.no+b.maybe}/${b.membersLen} 응답${gaCount?` · 게스트 ${gaCount}`:''}`);
   const mn=document.getElementById('gxMinus'); if(mn) mn.disabled = gx<=0;
   if (attFilter==='guest') { if(_attRows) _attRows.guest = guestRowsHtml(sid); const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = guestRowsHtml(sid); }
@@ -4020,7 +4023,14 @@ function setAttFilter(st){
   const b = document.getElementById('attListBody'); if (b && _attRows) b.innerHTML = _attRows[st] || '';
   const lbl = document.getElementById('attFilterLabel'); if (lbl) lbl.textContent = ({yes:'참석',no:'불참',maybe:'미정',none:'미응답',guest:'게스트'})[st] || '명단';
   document.querySelectorAll('.att-counts .att-cnt').forEach(c=>c.classList.toggle('sel', c.classList.contains(st)));
-  const gw = document.getElementById('apGuestWrap'); if (gw) gw.style.display = (st==='yes'||st==='guest') ? 'block' : 'none';   // 게스트 카드는 참석·게스트에서만
+  const gw = document.getElementById('apGuestWrap'); if (gw) gw.style.display = (st==='guest' && isAdmin()) ? 'block' : 'none';   // 게스트는 참석 명단에 합쳐 보여주므로, 취소 버튼 카드는 운영진·게스트 필터에서만
+}
+// 참석 명단 행 = 멤버 참석 + (구분선) 게스트. 게스트가 없으면 멤버만
+function attYesRowsHtml(sid, memberRows){
+  const ga = GUEST_REQS.filter(g=>g.sid===sid&&g.status==='approved').length + (GUEST_EXTRA[sid]||0);
+  const empty = '<div class="empty" style="font-size:13px;padding:16px 0;text-align:center">해당 인원이 없어요.</div>';
+  if (!ga) return memberRows || empty;
+  return (memberRows || '') + `<div style="font-size:11.5px;font-weight:800;color:var(--win);margin:10px 0 2px;padding-top:8px;border-top:1px dashed var(--line)">게스트 ${ga}명</div>` + guestRowsHtml(sid);
 }
 // 게스트 명단 행(승인된 멤버 게스트 + 외부 게스트) — 게스트 필터 표시용
 function guestRowsHtml(sid){
@@ -4210,6 +4220,8 @@ async function renderAtt() {
   const _emptyRow = '<div class="empty" style="font-size:13px;padding:16px 0;text-align:center">해당 인원이 없어요.</div>';
   // 상태별 명단 행 미리 생성(카운트 클릭 시 즉시 전환)
   _attRows = {}; ['yes','no','maybe','none'].forEach(st=>{ _attRows[st] = sortedM.filter(m=>eff(m.id)===st).map(rosterRow).join('') || _emptyRow; });
+  _attRows.yesM = sortedM.filter(m=>eff(m.id)==='yes').map(rosterRow).join('');   // 멤버 참석 행만(게스트 합치기 전)
+  _attRows.yes = attYesRowsHtml(sess.id, _attRows.yesM);   // 참석 명단 = 멤버 + 게스트(게스트 표시) — 2026-12-01 총괄
   _attRows.guest = guestRowsHtml(sess.id);
   const _sm = (sess.date||'').slice(0,7);
   const _lgSess = isLeague(_sm) && leagueAssigned(_sm) && (sess.type||'풋살')==='풋살';   // 팀 구분은 풋살 세션만 — 야유회·회식·데이 등 이벤트 제외 (2026-09-06 총괄)
@@ -4230,7 +4242,8 @@ async function renderAtt() {
       const gm = sortedM.filter(m=>_teamOf(m)===key && eff(m.id)===_stKey).sort(_byJ);
       if (!gm.length) return '';
       return `<div class="att-grp${attCollapsed[key]?' collapsed':''}"><div class="att-grp-h" onclick="toggleAttGrp('${key}',this)">${label}${_myT===key?' <span style="font-size:10.5px;font-weight:800;color:var(--gold)">내 팀</span>':''} <span>${_stLbl} ${gm.length}명</span><span class="grp-caret"></span></div><div class="att-grp-body">${gm.map(rosterRow).join('')}</div></div>`;
-    }).join('') || `<div class="empty" style="font-size:13px;padding:16px 0;text-align:center">해당 인원이 없어요.</div>`;
+    }).join('') + ((attFilter==='yes' && gaCount>0) ? `<div class="att-grp"><div class="att-grp-h" style="cursor:default">게스트 <span>참석 ${gaCount}명</span></div>${guestRowsHtml(sess.id)}</div>` : '')
+      || `<div class="empty" style="font-size:13px;padding:16px 0;text-align:center">해당 인원이 없어요.</div>`;
   } else {
     listHtml = _attRows[attFilter] || _emptyRow;   // 선택된 상태(기본 참석)만 표시
   }
@@ -4242,7 +4255,7 @@ async function renderAtt() {
   })() : '';
   html += lgCntHtml + `
     <div class="att-counts">
-      <div class="att-cnt yes ${attFilter==='yes'?'sel':''}" onclick="setAttFilter('yes')"><div class="num" id="attYesNum">${yesM}</div><div class="cap">참석</div></div>
+      <div class="att-cnt yes ${attFilter==='yes'?'sel':''}" onclick="setAttFilter('yes')"><div class="num" id="attYesNum">${yesM+gaCount}</div><div class="cap">참석</div><div class="cap" id="attYesSub" style="font-size:10.5px;margin-top:1px;${gaCount?'':'display:none'}">게스트 ${gaCount} 포함</div></div>
       <div class="att-cnt no ${attFilter==='no'?'sel':''}" onclick="setAttFilter('no')"><div class="num">${no}</div><div class="cap">불참</div></div>
       <div class="att-cnt maybe ${attFilter==='maybe'?'sel':''}" onclick="setAttFilter('maybe')"><div class="num">${maybe}</div><div class="cap">미정</div></div>
       <div class="att-cnt none ${attFilter==='none'?'sel':''}" onclick="setAttFilter('none')"><div class="num">${none}</div><div class="cap">미응답</div></div>
@@ -4258,7 +4271,7 @@ async function renderAtt() {
     ${(()=>{ const gp=GUEST_REQS.filter(g=>g.sid===sess.id&&g.status==='pending'); const ga=GUEST_REQS.filter(g=>g.sid===sess.id&&g.status==='approved'); const gx=GUEST_EXTRA[sess.id]||0; let s='';
       if(admin&&gp.length) s+=`<div class="card" style="margin-top:12px"><div style="font-size:12px;font-weight:800;color:var(--accent);margin-bottom:8px">게스트 신청 · 승인 대기 ${gp.length}명</div>${gp.map(g=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0"><span style="color:var(--cream);font-size:14px">${esc(g.name)}</span><span style="display:flex;gap:6px"><button class="btn accent sm" onclick="approveGuest('${sess.id}',${g.mid})">승인</button><button class="btn ghost sm" style="color:var(--red)" onclick="cancelGuest('${sess.id}',${g.mid})">거절</button></span></div>`).join('')}</div>`;
       // 게스트 카드는 '참석'·'게스트' 필터에서만 노출(불참·미정·미응답에선 숨김). setAttFilter가 display 토글.
-      if(ga.length||gx>0) s+=`<div id="apGuestWrap" style="display:${(attFilter==='yes'||attFilter==='guest')?'block':'none'}"><div class="card" style="margin-top:12px"><div id="gHdr" style="font-size:12px;font-weight:800;color:var(--win);margin-bottom:8px">게스트 ${ga.length+gx}명</div>${ga.map(g=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0"><span style="color:var(--cream);font-size:14px">${esc(g.name)} <span style="font-size:11px;color:var(--win);font-weight:800">게스트</span></span>${admin?`<button class="btn ghost sm" style="color:var(--red)" onclick="cancelGuest('${sess.id}',${g.mid})">취소</button>`:''}</div>`).join('')}${gx>0?`<div style="padding:5px 0;color:var(--cream);font-size:14px">외부 게스트 <b>${gx}명</b>${admin?' <span style="font-size:11px;color:var(--muted)">(세션 수정에서 조절)</span>':''}</div>`:''}</div></div>`;
+      if(ga.length||gx>0) s+=`<div id="apGuestWrap" style="display:${(attFilter==='guest'&&admin)?'block':'none'}"><div class="card" style="margin-top:12px"><div id="gHdr" style="font-size:12px;font-weight:800;color:var(--win);margin-bottom:8px">게스트 ${ga.length+gx}명</div>${ga.map(g=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0"><span style="color:var(--cream);font-size:14px">${esc(g.name)} <span style="font-size:11px;color:var(--win);font-weight:800">게스트</span></span>${admin?`<button class="btn ghost sm" style="color:var(--red)" onclick="cancelGuest('${sess.id}',${g.mid})">취소</button>`:''}</div>`).join('')}${gx>0?`<div style="padding:5px 0;color:var(--cream);font-size:14px">외부 게스트 <b>${gx}명</b>${admin?' <span style="font-size:11px;color:var(--muted)">(세션 수정에서 조절)</span>':''}</div>`:''}</div></div>`;
       return s; })()}
     ${nDraft ? `<div class="save-bar"><span class="save-n">변경 ${nDraft}건 (미저장)</span><span class="sb-actions"><button class="cancel" onclick="attCancelDraft()">취소</button><button class="ok" onclick="attSaveDraft()">저장</button></span></div>` : ''}`;
   el.innerHTML = html;

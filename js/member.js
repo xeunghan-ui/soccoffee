@@ -3435,7 +3435,7 @@ function updateGuestDom(sid){
   set('attGuestNum', gaCount);
   set('attYesNum', b.yesM + gaCount);   // 참석 = 멤버 + 게스트
   if (_attRows) { _attRows.yes = attYesRowsHtml(sid, _attRows.yesM||''); if (attFilter==='yes' && !attTeamView) { const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = _attRows.yes; } }
-  set('attRosterStat', `참석 ${b.yesM+gaCount}/${b.membersLen}명 · 응답 ${b.yesM+b.no+b.maybe}/${b.membersLen}`);
+  set('attRosterStat', `참석 ${b.yesM+gaCount}/${b.membersLen}명`);
   const mn=document.getElementById('gxMinus'); if(mn) mn.disabled = gx<=0;
   if (attFilter==='guest') { if(_attRows) _attRows.guest = guestRowsHtml(sid); const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = guestRowsHtml(sid); }
 }
@@ -4262,7 +4262,7 @@ async function renderAtt() {
     </div>
     <div class="card" style="margin-top:10px">
       <div class="section-title" style="margin:0 0 8px;display:flex;justify-content:space-between;align-items:center">
-        <span><span id="attFilterLabel">${({yes:'참석',no:'불참',maybe:'미정',none:'미응답',guest:'게스트'})[attFilter]||'명단'}</span> 명단 <span id="attRosterStat" style="font-size:12px;color:var(--muted);font-weight: 600">참석 ${yesM+gaCount}/${members.length}명 · 응답 ${respondedCnt}/${members.length}</span></span>
+        <span><span id="attFilterLabel">${({yes:'참석',no:'불참',maybe:'미정',none:'미응답',guest:'게스트'})[attFilter]||'명단'}</span> 명단 <span id="attRosterStat" style="font-size:12px;color:var(--muted);font-weight: 600">참석 ${yesM+gaCount}/${members.length}명</span></span>
         ${(teamSplitOn||_lgSess)?`<button class="btn ghost sm" onclick="toggleAttTeam()">${attTeamView?'전체 보기':'팀별 보기'}</button>`:''}
       </div>
       <div class="att-list" id="attListBody">${listHtml}</div>

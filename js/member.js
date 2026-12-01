@@ -3434,7 +3434,6 @@ function updateGuestDom(sid){
   set('gHdr', `게스트 ${gaCount}명`);
   set('attGuestNum', gaCount);
   set('attYesNum', b.yesM + gaCount);   // 참석 = 멤버 + 게스트
-  set('attYesSub', `게스트 ${gaCount} 포함`); { const ys=document.getElementById('attYesSub'); if(ys) ys.style.display = gaCount ? '' : 'none'; }
   if (_attRows) { _attRows.yes = attYesRowsHtml(sid, _attRows.yesM||''); if (attFilter==='yes' && !attTeamView) { const lb=document.getElementById('attListBody'); if(lb) lb.innerHTML = _attRows.yes; } }
   set('attRosterStat', `멤버 ${b.yesM+b.no+b.maybe}/${b.membersLen} 응답${gaCount?` · 게스트 ${gaCount}`:''}`);
   const mn=document.getElementById('gxMinus'); if(mn) mn.disabled = gx<=0;
@@ -4255,7 +4254,7 @@ async function renderAtt() {
   })() : '';
   html += lgCntHtml + `
     <div class="att-counts">
-      <div class="att-cnt yes ${attFilter==='yes'?'sel':''}" onclick="setAttFilter('yes')"><div class="num" id="attYesNum">${yesM+gaCount}</div><div class="cap">참석</div><div class="cap" id="attYesSub" style="font-size:10.5px;margin-top:1px;${gaCount?'':'display:none'}">게스트 ${gaCount} 포함</div></div>
+      <div class="att-cnt yes ${attFilter==='yes'?'sel':''}" onclick="setAttFilter('yes')"><div class="num" id="attYesNum">${yesM+gaCount}</div><div class="cap">참석</div></div>
       <div class="att-cnt no ${attFilter==='no'?'sel':''}" onclick="setAttFilter('no')"><div class="num">${no}</div><div class="cap">불참</div></div>
       <div class="att-cnt maybe ${attFilter==='maybe'?'sel':''}" onclick="setAttFilter('maybe')"><div class="num">${maybe}</div><div class="cap">미정</div></div>
       <div class="att-cnt none ${attFilter==='none'?'sel':''}" onclick="setAttFilter('none')"><div class="num">${none}</div><div class="cap">미응답</div></div>

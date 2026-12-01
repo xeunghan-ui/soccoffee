@@ -5801,6 +5801,8 @@ function showScreenDiag(){
     ['body 높이', Math.round(document.body.getBoundingClientRect().height)], ['문서 높이', document.documentElement.scrollHeight], ['scrollY', Math.round(scrollY)],
     ['하단바 top/bottom', nb ? Math.round(nb.top) + ' / ' + Math.round(nb.bottom) : '-'],
     ['하단 보정(vvfix)', VVFIX + 'px'],
+    ['vv offsetTop', window.visualViewport ? Math.round(visualViewport.offsetTop) : '-'],
+    ['하단바 고정 위치', (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0'; document.body.appendChild(d); const y = Math.round(d.getBoundingClientRect().top); d.remove(); return y; })()],
   ];
   let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
   h.innerHTML = `<div class="mm-back" onclick="if(event.target===this)closeMemberCard()"><div class="mm-box">
@@ -5809,6 +5811,8 @@ function showScreenDiag(){
     ${rows.map(([k,v]) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--line)"><span style="color:var(--muted)">${k}</span><b style="color:var(--cream);text-align:right;word-break:break-all">${esc(String(v))}</b></div>`).join('')}
   </div></div>`;
 }
+// 하단 바가 안 보여 더보기에 못 들어갈 때: 주소 뒤에 ?diag 를 붙여 열면 화면 진단이 바로 뜬다 (2026-12-01)
+if (/[?&]diag\b/.test(location.search)) setTimeout(() => { try { showScreenDiag(); } catch(e){} }, 1800);
 function forceReload(){ try { location.replace(location.pathname + '?r=' + Date.now() + (location.hash || '')); } catch(e){ location.reload(); } }
 (function(){
   let hiddenAt = 0;

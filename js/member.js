@@ -5752,8 +5752,12 @@ async function checkAppUpdate(){
 //  · 목표: 홈 화면 앱이면 기기 화면 높이(screen), 아니면 visualViewport 바닥. 입력 중(키보드)엔 visualViewport.
 //  · 차이를 --vvfix 로 → 하단 바·← 버튼·토스트·저장 바가 그만큼 내려간다. 정상 기기에선 0.
 let VVFIX = 0;
+let NAVLIFT = 0;
+// iOS 26 이상 Safari 브라우저 탭(홈 화면 앱·인앱 브라우저·크롬 제외). iOS 26 UA는 OS를 18_x로 고정하므로 Safari Version/26 으로 판별
+const IOS26_SAFARI = IS_IOS && !IS_STANDALONE && /Version\/(2[6-9]|[3-9]\d)(\.|\s)/.test(navigator.userAgent) && /Safari\//.test(navigator.userAgent)
+  && !/(CriOS|FxiOS|EdgiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Line\/|DaumApps|whale)/i.test(navigator.userAgent);
 const fixBottomBars = (() => {
-  let probe = null, raf = 0;
+  let probe = null, svhProbe = null, raf = 0;
   function run(){
     raf = 0;
     try {
@@ -5775,6 +5779,16 @@ const fixBottomBars = (() => {
       // 그 외 기기(안드로이드·카톡/인스타 인앱 브라우저 등): 하단 바가 '보이는 화면' 아래로 밀려 있을 때만 위로 끌어올린다.
       // 아래로 내리는 보정은 절대 안 함(2026-11-27: 안드로이드 인앱 브라우저에서 하단 바가 안 보인다는 제보)
       if (!iosApp && vv) { const up = Math.round(vv.offsetTop + vv.height - at); gap = (vv.scale && vv.scale > 1.05) ? 0 : Math.min(0, up); }
+      // iOS 26 Safari(브라우저 탭): 하단 툴바가 화면 위에 떠서 페이지가 그 밑까지 깔린다 → fixed bottom:0 하단 바가 툴바 뒤로 숨었다
+      // (2026-12-01 아이폰 15 Pro Max·16 제보). '툴바가 펼쳐졌을 때 보이는 높이'(100svh)와 fixed 바닥의 차이만큼 위로 올린다.
+      let lift = 0;
+      if (IOS26_SAFARI && !typing) {
+        if (!svhProbe) { svhProbe = document.createElement('div'); svhProbe.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:100svh;pointer-events:none;visibility:hidden'; document.body.appendChild(svhProbe); }
+        const sv = svhProbe.getBoundingClientRect().height;
+        const d = Math.round(at - sv);
+        if (d >= 8 && d <= 160) { lift = d; gap = Math.min(gap, -d); }
+      }
+      if (lift !== NAVLIFT) { NAVLIFT = lift; document.documentElement.classList.toggle('navlift', lift > 0); document.documentElement.style.setProperty('--navlift', lift + 'px'); }
       if (!isFinite(gap) || Math.abs(gap) < 2 || Math.abs(gap) > 500) gap = 0;   // 오차·이상값은 무시
       if (gap !== VVFIX) { VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px'); }
     } catch(e){}
@@ -5801,6 +5815,7 @@ function showScreenDiag(){
     ['body 높이', Math.round(document.body.getBoundingClientRect().height)], ['문서 높이', document.documentElement.scrollHeight], ['scrollY', Math.round(scrollY)],
     ['하단바 top/bottom', nb ? Math.round(nb.top) + ' / ' + Math.round(nb.bottom) : '-'],
     ['하단 보정(vvfix)', VVFIX + 'px'],
+    ['iOS26 Safari 보정', IOS26_SAFARI ? (NAVLIFT + 'px 올림') : '해당 없음'],
     ['vv offsetTop', window.visualViewport ? Math.round(visualViewport.offsetTop) : '-'],
     ['하단바 고정 위치', (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0'; document.body.appendChild(d); const y = Math.round(d.getBoundingClientRect().top); d.remove(); return y; })()],
   ];

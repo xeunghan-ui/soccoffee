@@ -206,6 +206,7 @@ function switchTab(tab, mode) {
   const memberTabs = ['squad','list','potm','rank'];   // 멤버 탭 묶음(멤버현황·카풀·투표·랭킹)
   const navActive = memberTabs.includes(tab) ? 'member' : (['home','att'].includes(tab) ? tab : 'more');
   document.querySelectorAll('.bnav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === navActive));
+  document.querySelectorAll('.fnav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === navActive));   // 브라우저용 본문 메뉴
   ALL_TABS.forEach(t => {
     const el = document.getElementById('tab-' + t);
     if (el) el.classList.toggle('hidden', t !== tab);
@@ -5773,12 +5774,37 @@ async function checkAppUpdate(){
 //  · 목표: 홈 화면 앱이면 기기 화면 높이(screen), 아니면 visualViewport 바닥. 입력 중(키보드)엔 visualViewport.
 //  · 차이를 --vvfix 로 → 하단 바·← 버튼·토스트·저장 바가 그만큼 내려간다. 정상 기기에선 0.
 let VVFIX = 0;
-let NAVLIFT = 0;
-// iOS 26 이상 Safari 브라우저 탭(홈 화면 앱·인앱 브라우저·크롬 제외). iOS 26 UA는 OS를 18_x로 고정하므로 Safari Version/26 으로 판별
-const IOS26_SAFARI = IS_IOS && !IS_STANDALONE && /Version\/(2[6-9]|[3-9]\d)(\.|\s)/.test(navigator.userAgent) && /Safari\//.test(navigator.userAgent)
-  && !/(CriOS|FxiOS|EdgiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Line\/|DaumApps|whale)/i.test(navigator.userAgent);
+// 접속 환경 판별 (2026-12-03)
+//  · IOS26_UA: iOS 26 이상 Safari 계열(Safari 탭·앱 안에서 열리는 Safari 화면). iOS 26 UA는 OS를 18_x로 고정하므로 Version/26 으로 판별
+//  · INAPP_UA: 카톡·인스타 등 앱 내 브라우저(안드로이드 WebView 포함)
+//  · FLOWNAV_ON: 위 환경에서는 fixed 하단 바가 화면 밖으로 밀려 안 보이는 제보가 반복됨(아이폰 15 Pro Max·16, 안드로이드 인앱).
+//    측정값(svh·visualViewport)으로 끌어올리는 보정은 실기기에서 효과가 없었다 → 위치 계산에 기대지 않는 '본문 안 메뉴'를 상단에 둔다.
+const _UA = navigator.userAgent;
+const IS_MOBILE_UA = /iPhone|iPad|iPod|Android/i.test(_UA);
+const IOS26_UA = IS_IOS && /Version\/(2[6-9]|[3-9]\d)(\.|\s)/.test(_UA);
+const INAPP_UA = /(KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Line\/|DaumApps|; wv\))/i.test(_UA) || (IS_IOS && !/Version\//.test(_UA) && !/(CriOS|FxiOS|EdgiOS)/.test(_UA));
+const FLOWNAV_ON = IS_MOBILE_UA && !IS_STANDALONE && (IOS26_UA || INAPP_UA);
+// 브라우저·앱 내 브라우저용 본문 메뉴 — fixed 가 아니라 본문 맨 위에 놓여서 화면 계산이 어긋나도 항상 보인다
+(function initFlowNav(){
+  if (!FLOWNAV_ON) return;
+  try {
+    const anchor = document.getElementById('memberSubnav'); if (!anchor || document.getElementById('flowNav')) return;
+    const cur = (document.querySelector('.bnav-item.active') || {}).dataset;
+    const items = [['home','home','홈'],['att','att','일정'],['member','squad','멤버'],['more','more','더보기']];
+    const nav = document.createElement('div'); nav.id = 'flowNav'; nav.className = 'flownav';
+    nav.innerHTML = items.map(([k, tab, label]) => `<button type="button" class="fnav-item${cur && cur.tab === k ? ' active' : ''}" data-tab="${k}" onclick="switchTab('${tab}')">${label}</button>`).join('');
+    anchor.parentNode.insertBefore(nav, anchor);
+    let seen = false; try { seen = !!localStorage.getItem('fnav_hint_x'); } catch(e){}
+    if (!seen) {
+      const hint = document.createElement('div'); hint.id = 'flowNavHint'; hint.className = 'flownav-hint';
+      hint.innerHTML = `<span>화면 아래 메뉴가 안 보이면 위 메뉴를 쓰세요. <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있어요.</span><button type="button" aria-label="닫기" onclick="try{localStorage.setItem('fnav_hint_x','1')}catch(e){};this.parentNode.remove()">×</button>`;
+      anchor.parentNode.insertBefore(hint, anchor);
+    }
+    document.documentElement.classList.add('flownav-on');
+  } catch(e){}
+})();
 const fixBottomBars = (() => {
-  let probe = null, svhProbe = null, raf = 0;
+  let probe = null, raf = 0;
   function run(){
     raf = 0;
     try {
@@ -5800,16 +5826,6 @@ const fixBottomBars = (() => {
       // 그 외 기기(안드로이드·카톡/인스타 인앱 브라우저 등): 하단 바가 '보이는 화면' 아래로 밀려 있을 때만 위로 끌어올린다.
       // 아래로 내리는 보정은 절대 안 함(2026-11-27: 안드로이드 인앱 브라우저에서 하단 바가 안 보인다는 제보)
       if (!iosApp && vv) { const up = Math.round(vv.offsetTop + vv.height - at); gap = (vv.scale && vv.scale > 1.05) ? 0 : Math.min(0, up); }
-      // iOS 26 Safari(브라우저 탭): 하단 툴바가 화면 위에 떠서 페이지가 그 밑까지 깔린다 → fixed bottom:0 하단 바가 툴바 뒤로 숨었다
-      // (2026-12-01 아이폰 15 Pro Max·16 제보). '툴바가 펼쳐졌을 때 보이는 높이'(100svh)와 fixed 바닥의 차이만큼 위로 올린다.
-      let lift = 0;
-      if (IOS26_SAFARI && !typing) {
-        if (!svhProbe) { svhProbe = document.createElement('div'); svhProbe.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:100svh;pointer-events:none;visibility:hidden'; document.body.appendChild(svhProbe); }
-        const sv = svhProbe.getBoundingClientRect().height;
-        const d = Math.round(at - sv);
-        if (d >= 8 && d <= 160) { lift = d; gap = Math.min(gap, -d); }
-      }
-      if (lift !== NAVLIFT) { NAVLIFT = lift; document.documentElement.classList.toggle('navlift', lift > 0); document.documentElement.style.setProperty('--navlift', lift + 'px'); }
       if (!isFinite(gap) || Math.abs(gap) < 2 || Math.abs(gap) > 500) gap = 0;   // 오차·이상값은 무시
       if (gap !== VVFIX) { VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px'); }
     } catch(e){}
@@ -5823,22 +5839,47 @@ const fixBottomBars = (() => {
   return go;
 })();
 // 화면 진단 — 하단 바가 바닥에서 떠 보이는 문제(아이폰 홈 화면 앱)를 추측 대신 실측으로 잡기 위한 값 모음 (2026-11-01)
-function showScreenDiag(){
+function screenDiagData(){
   const px = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:-9999px;width:1px;height:' + css; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return Math.round(h); };
   const env = k => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:-9999px;top:0;height:env(' + k + ')'; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return Math.round(h); };
   const nav = document.getElementById('bottomNav'); const nb = nav ? nav.getBoundingClientRect() : null;
+  const vv = window.visualViewport;
+  const fixB = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0'; document.body.appendChild(d); const y = Math.round(d.getBoundingClientRect().top); d.remove(); return y; })();
+  const fixT = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:0'; document.body.appendChild(d); const y = Math.round(d.getBoundingClientRect().top); d.remove(); return y; })();
+  return { v: APP_VER || '-', sa: IS_STANDALONE, flow: FLOWNAV_ON, dev: (_UA.match(/\(([^)]+)\)/)||[])[1] || '', sw: screen.width, sh: screen.height, iw: innerWidth, ih: innerHeight,
+    oh: window.outerHeight, vvh: vv ? Math.round(vv.height) : null, vvt: vv ? Math.round(vv.offsetTop) : null, vvpt: vv ? Math.round(vv.pageTop) : null, vvs: vv ? Math.round(vv.scale*100)/100 : null,
+    ch: document.documentElement.clientHeight, vh: px('100vh'), dvh: px('100dvh'), svh: px('100svh'), lvh: px('100lvh'),
+    st: env('safe-area-inset-top'), sb: env('safe-area-inset-bottom'), bodyH: Math.round(document.body.getBoundingClientRect().height), docH: document.documentElement.scrollHeight, sy: Math.round(scrollY),
+    navT: nb ? Math.round(nb.top) : null, navB: nb ? Math.round(nb.bottom) : null, vvfix: VVFIX, fixB, fixT };
+}
+// 화면 진단 자동 기록 — 브라우저·앱 내 브라우저로 연 모바일 기기의 화면 값을 기기·버전당 한 번(처음, 스크롤 후) 남긴다.
+// 회원에게 캡처를 부탁하지 않고 하단 바 문제를 실측으로 잡기 위함. club_settings(id='diag_log').data.list 최근 60건.
+async function sendScreenDiag(tag){
+  try {
+    if (!USE_DB || !IS_MOBILE_UA || IS_STANDALONE) return;
+    const key = 'diag_sent_' + (APP_VER||'') + '_' + tag;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    const entry = Object.assign({ at: new Date().toISOString(), tag, who: (getMe() && typeof meName === 'function') ? meName() : null, ua: _UA.slice(0, 220) }, screenDiagData());
+    const { data: row } = await sb.from('club_settings').select('data').eq('id', 'diag_log').maybeSingle();
+    const list = ((row && row.data && row.data.list) || []).concat([entry]).slice(-60);
+    await sb.from('club_settings').upsert({ id: 'diag_log', data: { list }, updated_at: new Date().toISOString() });
+  } catch(e){}
+}
+if (IS_MOBILE_UA && !IS_STANDALONE) {
+  setTimeout(() => sendScreenDiag('load'), 3500);
+  let _dgS = false;
+  window.addEventListener('scroll', () => { if (_dgS || scrollY < 250) return; _dgS = true; setTimeout(() => sendScreenDiag('scroll'), 900); }, { passive: true });
+}
+function showScreenDiag(){
+  const d = screenDiagData();
   const rows = [
-    ['앱 버전', APP_VER || '-'], ['홈 화면 앱', String(IS_STANDALONE)], ['기기', (navigator.userAgent.match(/\(([^)]+)\)/)||[])[1] || ''],
-    ['screen.height', screen.height], ['innerHeight', innerHeight], ['visualViewport', window.visualViewport ? Math.round(visualViewport.height) : '-'],
-    ['clientHeight', document.documentElement.clientHeight],
-    ['100vh', px('100vh')], ['100dvh', px('100dvh')], ['100svh', px('100svh')], ['100lvh', px('100lvh')],
-    ['safe top', env('safe-area-inset-top')], ['safe bottom', env('safe-area-inset-bottom')],
-    ['body 높이', Math.round(document.body.getBoundingClientRect().height)], ['문서 높이', document.documentElement.scrollHeight], ['scrollY', Math.round(scrollY)],
-    ['하단바 top/bottom', nb ? Math.round(nb.top) + ' / ' + Math.round(nb.bottom) : '-'],
-    ['하단 보정(vvfix)', VVFIX + 'px'],
-    ['iOS26 Safari 보정', IOS26_SAFARI ? (NAVLIFT + 'px 올림') : '해당 없음'],
-    ['vv offsetTop', window.visualViewport ? Math.round(visualViewport.offsetTop) : '-'],
-    ['하단바 고정 위치', (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0'; document.body.appendChild(d); const y = Math.round(d.getBoundingClientRect().top); d.remove(); return y; })()],
+    ['앱 버전', d.v], ['홈 화면 앱', String(d.sa)], ['본문 메뉴(브라우저용)', String(d.flow)], ['기기', d.dev],
+    ['screen w/h', d.sw + ' / ' + d.sh], ['innerHeight', d.ih], ['outerHeight', d.oh], ['visualViewport', d.vvh == null ? '-' : d.vvh], ['vv offsetTop / pageTop', d.vvt + ' / ' + d.vvpt],
+    ['clientHeight', d.ch], ['100vh', d.vh], ['100dvh', d.dvh], ['100svh', d.svh], ['100lvh', d.lvh],
+    ['safe top', d.st], ['safe bottom', d.sb], ['body 높이', d.bodyH], ['문서 높이', d.docH], ['scrollY', d.sy],
+    ['하단바 top/bottom', d.navT == null ? '-' : d.navT + ' / ' + d.navB], ['하단 보정(vvfix)', d.vvfix + 'px'],
+    ['고정 위치 top / bottom', d.fixT + ' / ' + d.fixB],
   ];
   let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
   h.innerHTML = `<div class="mm-back" onclick="if(event.target===this)closeMemberCard()"><div class="mm-box">

@@ -745,9 +745,13 @@
   .back-fab.hidden { display: none; }
   /* 뒤로가기 버튼(44px + 바닥에서 12px)만큼 본문 끝에 여백 — 어떤 화면이든 마지막 요소가 버튼 밑에 깔리지 않게 */
   body.has-backfab .wrap { padding-bottom: 72px; }
-  /* iOS 26 Safari: 하단 바를 떠 있는 툴바 위로 올렸을 때(js: NAVLIFT) — 홈 인디케이터 여백은 툴바가 덮으므로 빼고, 본문 끝이 가리지 않게 올린 만큼 여백 추가 */
-  html.navlift .bottomnav { padding-bottom: 6px; border-bottom: 1px solid var(--line); border-radius: 0 0 14px 14px; }
-  html.navlift body { padding-bottom: calc(var(--navh) + var(--navlift, 0px)); }
+  /* 브라우저·앱 내 브라우저용 본문 메뉴(js: initFlowNav) — fixed 하단 바가 화면 밖으로 밀려도 쓸 수 있게 본문 맨 위에 둔다 */
+  .flownav { display: flex; gap: 4px; margin: 0 0 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+  .flownav .fnav-item { flex: 1; font-family: inherit; font-size: 13.5px; font-weight: 700; padding: 11px 4px; border-radius: 9px; border: none; background: transparent; color: var(--muted); cursor: pointer; }
+  .flownav .fnav-item.active { background: var(--accent); color: var(--bg); font-weight: 800; }
+  .flownav-hint { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 12px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  .flownav-hint span { flex: 1; } .flownav-hint b { color: var(--cream); }
+  .flownav-hint button { background: none; border: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; cursor: pointer; }
   /* 뱃지 (멤버 카드) — 획득은 컬러, 미획득은 회색 실루엣 (2026-08-26) */
   .badge-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 4px; margin-top: 8px; justify-items: center; }
   .badge { display: flex; flex-direction: column; align-items: center; gap: 4px; }

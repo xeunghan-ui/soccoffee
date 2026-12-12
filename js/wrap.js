@@ -25,12 +25,15 @@ async function wrapLoad(){
   const futsal = sess.filter(s => (s.type || '풋살') === '풋살');
   const att = s => (s.attendees || []).filter(id => byId[id]);
 
-  // 참석 횟수 · 연속 출석(풋살 세션 기준)
-  // ⚠️ 참석 횟수·순위는 풋살 세션만 센다(2026-12-12 총괄). 회식·야유회·기타 행사까지 세면 행사에 빠짐없이 나오는 운영진이 유리해진다.
-  const cnt = {}; futsal.forEach(s => att(s).forEach(id => { cnt[id] = (cnt[id] || 0) + 1; }));
-  const cntAll = {}; sess.forEach(s => att(s).forEach(id => { cntAll[id] = (cntAll[id] || 0) + 1; }));
-  const streak = {};
-  players.forEach(p => { let best = 0, cur = 0; futsal.forEach(s => { if ((s.attendees || []).includes(p.id)) { cur++; if (cur > best) best = cur; } else cur = 0; }); streak[p.id] = best; });
+  // ⚠️ 출석 순위는 '랭킹 탭 > 출석율'과 똑같은 규칙으로 낸다(2026-12-12 총괄: 결산과 랭킹이 서로 달라 보이면 안 된다).
+  //    rkAtt = 모든 모임 포함 · 가입 전/탈퇴 후 제외 · 휴면한 달 제외, 대상 = 전체 모임의 절반 이상이 집계된 회원(부상자·친구·탈퇴 제외)
+  const cnt = {}; sess.forEach(s => att(s).forEach(id => { cnt[id] = (cnt[id] || 0) + 1; }));
+  const rateMin = Math.ceil(sess.length * 0.5);
+  const rateAll = {}; players.forEach(p => { rateAll[p.id] = rkAtt(p, sess); });
+  const rateElig = players.filter(p => (p.status || 'active') !== 'former' && !(typeof INJURED_NAMES !== 'undefined' && INJURED_NAMES.includes(p.name)) && rateAll[p.id].counted >= rateMin);
+  const rateRank = id => 1 + rateElig.filter(p => rateAll[p.id].rate > rateAll[id].rate).length;
+  const topRate = rateElig.slice().sort((x, y) => rateAll[y.id].rate - rateAll[x.id].rate || rateAll[y.id].attended - rateAll[x.id].attended || x.name.localeCompare(y.name, 'ko')).slice(0, 5)
+    .map(p => ({ name: p.name, rate: rateAll[p.id].rate, a: rateAll[p.id].attended, c: rateAll[p.id].counted, rank: rateRank(p.id) }));
   const rankOf = (map, id) => { const v = map[id] || 0; return 1 + Object.values(map).filter(x => x > v).length; };
   const topList = (map, n) => Object.entries(map).filter(([, v]) => v > 0).sort((a,b) => b[1] - a[1] || byId[a[0]].name.localeCompare(byId[b[0]].name, 'ko')).slice(0, n).map(([id, v]) => ({ id: Number(id), name: byId[id].name, v, rank: 1 + Object.values(map).filter(x => x > v).length }));
 
@@ -68,26 +71,27 @@ async function wrapLoad(){
   const meId = getMe(); const meP = byId[meId]; let me = null;
   if (meP) {
     const dm = meP.dormantMonths || [];
-    const pool = futsal.filter(s => (!meP.joinDate || s.date >= meP.joinDate) && (!meP.leaveDate || meP.rejoinDate || s.date <= meP.leaveDate) && !dm.includes(s.date.slice(0,7)));
-    const inPool = pool.filter(s => (s.attendees || []).includes(meId)).length;
+    const myRate = rateAll[meId];
     const myVotes = votes.filter(v => v.candidate_id === meId).length;
     const myWins = []; awards.forEach(a => [['mvp','이달의 선수'],['growth','성장'],['thanks','감사']].forEach(([c, label]) => { if (a[c].includes(meId)) myWins.push(`${a.m}월 ${label}`); }));
-    me = { name: meP.name, jersey: meP.jersey, count: cnt[meId] || 0, rank: rankOf(cnt, meId), rate: pool.length ? Math.round(inPool / pool.length * 100) : null, streak: streak[meId] || 0, votes: myVotes, wins: myWins, isNew: (meP.joinDate || '').startsWith(WRAP_YEAR) ? Number(meP.joinDate.slice(5,7)) : null };
+    me = { name: meP.name, jersey: meP.jersey, count: myRate.attended, counted: myRate.counted, rank: rateElig.some(p => p.id === meId) ? rateRank(meId) : null, rate: myRate.counted ? myRate.rate : null, votes: myVotes, wins: myWins, isNew: (meP.joinDate || '').startsWith(WRAP_YEAR) ? Number(meP.joinDate.slice(5,7)) : null };
     // 개인 결산 추가 항목 — 월별 참석, 첫 참석, 가장 자주 함께 뛴 멤버, 부문별 받은 표
-    const mine = futsal.filter(s => (s.attendees || []).includes(meId));
-    me.events = (cntAll[meId] || 0) - (cnt[meId] || 0);   // 풋살 외 행사(회식·야유회 등) 참석
+    const mine = sess.filter(s => (s.attendees || []).includes(meId));
     me.monthly = months.map(x => { const mm = String(x.m).padStart(2, '0'); return { m: x.m, n: x.n, mine: mine.filter(s => s.date.slice(5,7) === mm).length, dorm: dm.includes(WRAP_YEAR + '-' + mm) }; });
     me.first = mine[0] ? mine[0].date : null;
     const co = {}; mine.forEach(s => att(s).forEach(id => { if (id !== meId) co[id] = (co[id] || 0) + 1; }));
     me.buddies = Object.entries(co).sort((x, y) => y[1] - x[1] || byId[x[0]].name.localeCompare(byId[y[0]].name, 'ko')).slice(0, 3).map(([id, v]) => ({ name: byId[id].name, v }));
     me.votesBy = { mvp: 0, growth: 0, thanks: 0 }; votes.forEach(v => { if (v.candidate_id === meId && me.votesBy[v.category] != null) me.votesBy[v.category]++; });
     try { me.badges = await wrapBadges(meP, tb); } catch(e){ me.badges = null; }
+    // 홈 '내 프로필' 지표와 같은 구성 — 가입월·함께한 기간은 memberStats(탈퇴~재가입 공백 제외 규칙 포함)를 그대로 쓴다
+    try { const st = await memberStats(meId, meP.joinDate); me.join = st.join || meP.joinDate || null; me.months = st.months; } catch(e){ me.join = meP.joinDate || null; me.months = null; }
+    try { const w = computeWinStats(matches)[meId]; me.win = (w && w.played) ? Math.round((w.w + w.d * 0.5) / w.played * 100) : null; } catch(e){ me.win = null; }
     me.bestMonth = me.monthly.filter(x => x.mine).sort((x, y) => y.mine - x.mine || x.m - y.m)[0] || null;
   }
 
   _wrapData = { nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
-    totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cntAll).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
-    maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topAtt: topList(cnt, 5), topStreak: topList(streak, 3),
+    totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cnt).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
+    maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topRate, rateMin,
     awards, yearTop, lgRows, friendlies, me, nameOf: id => (byId[id] || {}).name || '' };
   return _wrapData;
 }
@@ -144,14 +148,15 @@ async function renderWrap(){
     meHtml += `
     <div class="card wr-me">
       <div class="wr-me-h"><span class="wr-me-j">${me.jersey != null ? esc(String(me.jersey)) : ''}</span><span class="wr-me-n">${esc(me.name)} 님의 ${WRAP_YEAR}${me.isNew ? `<small>${me.isNew}월에 합류했어요</small>` : ''}</span></div>
-      <div class="wr-grid">
-        <div class="wr-stat"><b>${me.count}</b><span>참석</span></div>
-        <div class="wr-stat"><b>${me.rate == null ? '—' : me.rate + '%'}</b><span>출석률</span></div>
-        <div class="wr-stat"><b>${me.streak}</b><span>연속 출석</span></div>
-        <div class="wr-stat"><b>${me.count ? me.rank + '<small>위</small>' : '—'}</b><span>참석 순위</span></div>
+      <div class="pc-mini wr-mini">
+        <div><div class="v">${me.join ? me.join.slice(0,7).replace('-', '.') : '—'}</div><div class="k">가입월</div></div>
+        <div><div class="v">${me.months > 0 ? me.months + '개월' : (me.months === 0 ? '이번 달' : '—')}</div><div class="k">함께한 기간</div></div>
+        <div><div class="v">${me.count}회</div><div class="k">올해 참여 세션</div></div>
+        <div><div class="v">${me.rate == null ? '—' : Math.round(me.rate) + '%'}</div><div class="k">올해 출석률</div></div>
+        <div><div class="v">${me.rank ? me.rank + '위' : '—'}</div><div class="k">출석률 순위</div></div>
+        <div><div class="v">${me.win == null ? '—' : me.win + '%'}</div><div class="k">올해 승률</div></div>
       </div>
-      ${me.events ? `<div class="wr-line">회식 · 야유회 등 행사 <b>${me.events}번</b></div>` : ''}
-      <div class="hint" style="margin:10px 0 0">풋살 세션 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산해요.</div>
+      <div class="hint" style="margin:10px 0 0">랭킹 탭과 같은 기준이에요. 휴면한 달과 가입 전 기간은 빼고 계산해요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
     </div>`;
     if (me.count) meHtml += `
     <div class="section-title">나의 한 해</div>
@@ -208,11 +213,9 @@ async function renderWrap(){
     </div>
     <div class="section-title" id="wrS-att">출석</div>
     <div class="card">
-      <div class="wr-sec">가장 많이 나온 멤버</div>
-      ${d.topAtt.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v">${x.v}회</span></div>`).join('')}
-      <div class="wr-sec" style="margin-top:14px">가장 길게 이어 나온 멤버</div>
-      ${d.topStreak.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v">${x.v}회 연속</span></div>`).join('')}
-      <div class="hint" style="margin:10px 0 0">풋살 ${d.nFutsal}번 기준이에요. 회식 · 야유회 같은 행사는 빼고 셌어요.</div>
+      <div class="wr-sec">출석률 TOP 5</div>
+      ${d.topRate.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v"><b style="color:var(--text)">${x.rate}%</b> · ${x.a}/${x.c}</span></div>`).join('')}
+      <div class="hint" style="margin:10px 0 0">출석률은 랭킹 탭과 같은 기준이에요(휴면한 달 제외 · ${d.rateMin}번 이상 집계된 회원).</div>
     </div>`;
   if (d.awards.length) allHtml += `
     <div class="section-title" id="wrS-awards">이달의 선수들</div>
@@ -361,7 +364,7 @@ function wrapDraw(kind, d, logo, bg, badges){
     if (badges && badges.length) { const bs = 58, gap = 8; let bx = W - M - badges.length * bs - (badges.length - 1) * gap;
       badges.forEach(im => { try { c.drawImage(im, bx, 826, bs, bs); } catch(e){} bx += bs + gap; }); }
     // 숫자 3개
-    const cells = [[me.rate == null ? '-' : me.rate, me.rate == null ? '' : '%', '출석률'], [me.streak, '회', '연속 출석'], [me.count ? me.rank : '-', me.count ? '위' : '', '참석 순위']];
+    const cells = [[me.rate == null ? '-' : Math.round(me.rate), me.rate == null ? '' : '%', '출석률'], [me.rank ? me.rank : '-', me.rank ? '위' : '', '출석률 순위'], [me.months > 0 ? me.months : '-', me.months > 0 ? '개월' : '', '함께한 기간']];
     const gy = 920, gh = 150, gw = (W - M * 2) / 3;
     line(M, gy, W - M, gy); line(M, gy + gh, W - M, gy + gh);
     cells.forEach(([n, u, l], i) => { const cx = M + i * gw + gw / 2; if (i) line(M + i * gw, gy + 26, M + i * gw, gy + gh - 26);

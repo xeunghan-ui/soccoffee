@@ -83,6 +83,9 @@ async function wrapLoad(){
     const co = {}; mine.forEach(s => att(s).forEach(id => { if (id !== meId) co[id] = (co[id] || 0) + 1; }));
     me.buddies = Object.entries(co).sort((x, y) => y[1] - x[1] || byId[x[0]].name.localeCompare(byId[y[0]].name, 'ko')).slice(0, 3).map(([id, v]) => ({ name: byId[id].name, v }));
     me.votesBy = { mvp: 0, growth: 0, thanks: 0 }; votes.forEach(v => { if (v.candidate_id === meId && me.votesBy[v.category] != null) me.votesBy[v.category]++; });
+    { const pm = new Set(sess.filter(s => rkInPool(meP, s.date)).map(s => s.date.slice(0,7))); const dmo = new Set((meP.dormantMonths || []).filter(mo => pm.has(mo)));
+      me.dormMonths = dmo.size; me.poolMonths = pm.size; me.dormRate = pm.size ? Math.round(dmo.size / pm.size * 1000) / 10 : null; }   // 랭킹 탭 '휴면율'과 같은 산식
+    try { me.profile = await getProfile(meId); } catch(e){ me.profile = null; }   // 홈 '내 프로필'과 같은 내용(포지션·한마디·강점·약점)
     try { me.badges = await wrapBadges(meP, tb); } catch(e){ me.badges = null; }
     // 홈 '내 프로필' 지표와 같은 구성 — 가입월·함께한 기간은 memberStats(탈퇴~재가입 공백 제외 규칙 포함)를 그대로 쓴다
     try { const st = await memberStats(meId, meP.joinDate); me.join = st.join || meP.joinDate || null; me.months = st.months; } catch(e){ me.join = meP.joinDate || null; me.months = null; }
@@ -147,17 +150,25 @@ async function renderWrap(){
   if (me) {
     const mxMine = Math.max(1, ...me.monthly.map(x => x.mine));
     meHtml += `
-    <div class="card wr-me">
-      <div class="wr-me-h"><span class="wr-me-j">${me.jersey != null ? esc(String(me.jersey)) : ''}</span><span class="wr-me-n">${esc(me.name)} 님의 ${WRAP_YEAR}${me.isNew ? `<small>${me.isNew}월에 합류했어요</small>` : ''}</span></div>
-      <div class="pc-mini wr-mini">
-        <div><div class="v">${me.join ? me.join.slice(0,7).replace('-', '.') : '—'}</div><div class="k">가입월${me.months > 0 ? ` · ${me.months}개월째` : ''}</div></div>
+    <div class="card wr-me" style="padding:16px">
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="pc-jersey" style="font-size:38px">${me.jersey != null ? esc(String(me.jersey)) : '–'}</div>
+        <div style="min-width:0;flex:1"><div class="pc-name" style="margin:0">${esc(me.name)}${(me.profile && me.profile.pos) ? ` <span class="pf-chip pos" style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;vertical-align:middle">${esc(posLabel(me.profile.pos))}</span>` : ''}</div></div>
+        <span style="flex-shrink:0;align-self:flex-start;font-size:11px;font-weight:800;color:var(--win)">${WRAP_YEAR} 결산</span>
+      </div>
+      ${me.profile ? `${(me.profile.bio || '').trim() ? `<div class="pf-bio">"${esc(me.profile.bio.trim())}"</div>` : ''}${profileSkillsHtml(me.profile)}` : ''}
+      <div class="pc-mini">
+        <div><div class="v">${me.join ? me.join.slice(0,7).replace('-', '.') : '—'}</div><div class="k">가입월</div></div>
+        <div><div class="v">${me.months > 0 ? me.months + '개월' : (me.months === 0 ? '이번 달' : '—')}</div><div class="k">함께한 기간</div></div>
         <div><div class="v">${me.total}회</div><div class="k">전체 일정 참여</div></div>
         <div><div class="v">${me.futsal}회</div><div class="k">풋살 참여</div></div>
         <div><div class="v">${me.events}회</div><div class="k">모임 · 행사 참여</div></div>
         <div><div class="v">${me.rate == null ? '—' : Math.round(me.rate) + '%'}</div><div class="k">올해 출석률</div></div>
         <div><div class="v">${me.rank ? me.rank + '위' : '—'}</div><div class="k">출석률 순위</div></div>
+        <div><div class="v">${me.dormRate == null ? '—' : Math.round(me.dormRate) + '%'}</div><div class="k">휴면율</div></div>
+        <div><div class="v">${me.win == null ? '—' : me.win + '%'}</div><div class="k">올해 승률</div></div>
       </div>
-      <div class="hint" style="margin:10px 0 0">랭킹 탭과 같은 기준이에요. 휴면한 달과 가입 전 기간은 빼고 계산해요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
+      <div class="hint" style="margin:12px 0 0">랭킹 탭과 같은 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산하고, 휴면율은 올해 재적한 달 중 휴면한 달의 비율이에요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
     </div>`;
     if (me.count) meHtml += `
     <div class="section-title">나의 한 해</div>
@@ -353,30 +364,49 @@ function wrapDraw(kind, d, logo, bg, badges){
     text('월별 평균 참석', M + 4, 1044, `700 24px ${BODY}`, MUTED);
     bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1082, W - M * 2, 108, true);
   } else {
-    const me = d.me;
-    // 등번호 — 이름 오른쪽에 윤곽선 숫자(2026-12-12: 화면 절반을 덮던 크기에서 줄임)
-    if (me.jersey != null) { c.save(); c.font = `250px ${DISP}`; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.lineWidth = 3; c.strokeStyle = 'rgba(221,214,182,.38)'; c.strokeText(String(me.jersey), W - M, 478); c.restore(); }
-    text(`나의 ${WRAP_YEAR}`, M + 4, 300, `800 34px ${BODY}`, MINT);
-    text(me.name, M, 392, `800 88px ${BODY}`, CREAM);
-    // 알약 — 합류 월 · 받은 표 · 수상
-    const pills = []; if (me.isNew) pills.push(`${me.isNew}월 합류`); else if (me.months > 0) pills.push(`${me.months}개월째`); me.wins.slice(0, 2).forEach(w => pills.push(w)); if (me.votes) pills.push(`받은 표 ${me.votes}`);
-    let px = M; pills.forEach(t => { const f = `700 28px ${BODY}`, tw = width(t, f); if (px + tw + 44 > W - M - (me.jersey != null ? 280 : 0)) return;
-      rr(px, 424, tw + 44, 54, 27); c.fillStyle = 'rgba(111,184,148,.18)'; c.fill(); c.strokeStyle = 'rgba(111,184,148,.55)'; c.lineWidth = 2; c.stroke();
-      text(t, px + 22, 461, f, CREAM); px += tw + 44 + 12; });
-    // 대표 숫자
-    num(me.total, '번', M - 6, 800, 310, GOLD);
-    text('함께했어요', M + 4, 874, `800 54px ${BODY}`, CREAM);
-    // 획득한 뱃지 — 오른쪽 정렬
-    if (badges && badges.length) { const bs = 58, gap = 8; let bx = W - M - badges.length * bs - (badges.length - 1) * gap;
-      badges.forEach(im => { try { c.drawImage(im, bx, 826, bs, bs); } catch(e){} bx += bs + gap; }); }
-    // 숫자 3개
-    // 숫자 4개 — 전체(위 큰 숫자) = 풋살 + 모임·행사, 그리고 출석률·순위
-    const cells = [[me.futsal, '번', '풋살'], [me.events, '번', '모임 · 행사'], [me.rate == null ? '-' : Math.round(me.rate), me.rate == null ? '' : '%', '출석률'], [me.rank ? me.rank : '-', me.rank ? '위' : '', '출석률 순위']];
-    const gy = 920, gh = 150, gw = (W - M * 2) / cells.length;
-    line(M, gy, W - M, gy); line(M, gy + gh, W - M, gy + gh);
-    cells.forEach(([n, u, l], i) => { const cx = M + i * gw + gw / 2; if (i) line(M + i * gw, gy + 26, M + i * gw, gy + gh - 26);
-      num(n, u, cx, gy + 90, 72, CREAM, 'center'); text(l, cx, gy + 126, `600 25px ${BODY}`, MUTED, 'center'); });
-    bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, 1108, W - M * 2, 92, false);
+    const me = d.me, pf = me.profile || {};
+    // 홈 '내 프로필' 카드와 같은 구성·글씨 비율(화면 1px ≈ 이미지 2.7px): 등번호·이름·포지션 → 한마디 → 강점·약점 → 지표 → 뱃지
+    const chipRow = (items, x, y, maxW, weak) => {   // 칩을 줄바꿈하며 그리고, 다음 y를 돌려준다(최대 2줄)
+      const f = `700 32px ${BODY}`, ch = 60; let cx = x, row = 0;
+      for (const t of items) { const tw = width(t, f) + 52; if (cx + tw > x + maxW) { if (row) break; row++; cx = x; }
+        rr(cx, y + row * (ch + 14), tw, ch, 30); c.fillStyle = weak ? 'rgba(189,100,82,.14)' : 'rgba(255,255,255,.05)'; c.fill(); c.strokeStyle = weak ? 'rgba(189,100,82,.55)' : 'rgba(164,179,154,.45)'; c.lineWidth = 2; c.stroke();
+        text(t, cx + 26, y + row * (ch + 14) + 41, f, weak ? '#d9a08e' : CREAM); cx += tw + 14; }
+      return y + (row + 1) * (ch + 14);
+    };
+    text(`나의 ${WRAP_YEAR}`, M + 4, 262, `800 34px ${BODY}`, MINT);
+    // 등번호 · 이름 · 포지션
+    let y = 384;
+    const jw = me.jersey != null ? width(me.jersey, `108px ${DISP}`) : 0;
+    if (me.jersey != null) text(me.jersey, M, y, `108px ${DISP}`, CREAM);
+    const nx = M + jw + (jw ? 34 : 0), nf = `800 52px ${BODY}`;
+    text(me.name, nx, y - 22, nf, CREAM);
+    if (pf.pos && typeof posLabel === 'function') { const pl = posLabel(pf.pos), pfnt = `800 28px ${BODY}`, pw = width(pl, pfnt) + 32, px0 = nx + width(me.name, nf) + 18;
+      rr(px0, y - 64, pw, 48, 12); c.fillStyle = GOLD; c.fill(); text(pl, px0 + 16, y - 30, pfnt, '#15281b'); }
+    y += 40;
+    // 한마디
+    const bio = (pf.bio || '').trim();
+    if (bio) { rr(M, y, W - M * 2, 92, 22); c.fillStyle = 'rgba(255,255,255,.06)'; c.fill(); c.fillStyle = GOLD; c.fillRect(M, y, 7, 92);
+      let bt = `"${bio}"`; const bf = `italic 600 36px ${BODY}`; while (width(bt, bf) > W - M * 2 - 80 && bt.length > 4) bt = bt.slice(0, -2) + '"';
+      text(bt, M + 40, y + 59, bf, CREAM); y += 92 + 30; }
+    // 강점 · 약점 (반씩)
+    const tags = pf.tags || [], weaks = pf.weaks || [];
+    if (tags.length || weaks.length) { const half = (W - M * 2) / 2;
+      text('강점', M, y + 28, `700 27px ${BODY}`, MUTED); text('약점', M + half + 30, y + 28, `700 27px ${BODY}`, MUTED);
+      const y1 = tags.length ? chipRow(tags, M, y + 50, half - 30, false) : y + 50, y2 = weaks.length ? chipRow(weaks, M + half + 30, y + 50, half - 30, true) : y + 50;
+      const yb = Math.max(y1, y2); line(M + half, y + 6, M + half, yb - 14); y = yb + 12; }
+    // 지표 9개 — 홈 카드처럼 굵은 본문 글꼴 값 + 작은 설명
+    line(M, y, W - M, y); y += 14;
+    const cells = [[me.join ? me.join.slice(0,7).replace('-', '.') : '—', '가입월'], [me.months > 0 ? me.months + '개월' : '—', '함께한 기간'], [me.total + '회', '전체 일정 참여'],
+      [me.futsal + '회', '풋살 참여'], [me.events + '회', '모임 · 행사 참여'], [me.rate == null ? '—' : Math.round(me.rate) + '%', '올해 출석률'],
+      [me.rank ? me.rank + '위' : '—', '출석률 순위'], [me.dormRate == null ? '—' : Math.round(me.dormRate) + '%', '휴면율'], [me.win == null ? '—' : me.win + '%', '올해 승률']];
+    const room = (H - 130) - y - ((badges && badges.length) ? 96 : 0), rh = Math.max(104, Math.min(132, Math.floor(room / 3))), gw = (W - M * 2) / 3;
+    cells.forEach(([v, l], i) => { const cx = M + (i % 3) * gw + gw / 2, cy = y + Math.floor(i / 3) * rh;
+      text(v, cx, cy + rh * 0.48, `800 44px ${BODY}`, CREAM, 'center'); text(l, cx, cy + rh * 0.48 + 44, `500 28px ${BODY}`, MUTED, 'center'); });
+    y += rh * 3;
+    // 획득한 뱃지
+    if (badges && badges.length) { const bs = 64, gap = 12; line(M, y + 6, W - M, y + 6); let bx = M;
+      text(`${WRAP_YEAR} 뱃지`, M, y + 62, `800 28px ${BODY}`, CREAM); bx = W - M - badges.length * bs - (badges.length - 1) * gap;
+      badges.forEach(im => { try { c.drawImage(im, bx, y + 22, bs, bs); } catch(e){} bx += bs + gap; }); }
   }
   text('soccoffee.co.kr', M, H - 66, `600 26px ${BODY}`, MUTED);
   text('@soccoffee__', W - M, H - 66, `600 26px ${BODY}`, MUTED, 'right');

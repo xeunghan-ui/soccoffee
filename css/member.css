@@ -1047,7 +1047,6 @@
   .wr-badge.off svg { filter: grayscale(1); opacity: .25; }
   .wr-badge.off span { color: var(--muted); font-weight: 500; }
   .wr-me { border-color: var(--gold-dim); }
-  .wr-mini .v { color: var(--text); font-size: 16px; }
   .wr-me-h { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .wr-me-j { font-family: var(--disp); font-size: 44px; line-height: 1; color: var(--gold); min-width: 34px; }
   .wr-me-n { font-size: 16px; font-weight: 800; color: var(--text); }

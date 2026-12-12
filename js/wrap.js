@@ -26,11 +26,13 @@ async function wrapLoad(){
   const att = s => (s.attendees || []).filter(id => byId[id]);
 
   // 참석 횟수 · 연속 출석(풋살 세션 기준)
-  const cnt = {}; sess.forEach(s => att(s).forEach(id => { cnt[id] = (cnt[id] || 0) + 1; }));
+  // ⚠️ 참석 횟수·순위는 풋살 세션만 센다(2026-12-12 총괄). 회식·야유회·기타 행사까지 세면 행사에 빠짐없이 나오는 운영진이 유리해진다.
+  const cnt = {}; futsal.forEach(s => att(s).forEach(id => { cnt[id] = (cnt[id] || 0) + 1; }));
+  const cntAll = {}; sess.forEach(s => att(s).forEach(id => { cntAll[id] = (cntAll[id] || 0) + 1; }));
   const streak = {};
   players.forEach(p => { let best = 0, cur = 0; futsal.forEach(s => { if ((s.attendees || []).includes(p.id)) { cur++; if (cur > best) best = cur; } else cur = 0; }); streak[p.id] = best; });
   const rankOf = (map, id) => { const v = map[id] || 0; return 1 + Object.values(map).filter(x => x > v).length; };
-  const topList = (map, n) => Object.entries(map).filter(([, v]) => v > 0).sort((a,b) => b[1] - a[1] || byId[a[0]].name.localeCompare(byId[b[0]].name, 'ko')).slice(0, n).map(([id, v]) => ({ id: Number(id), name: byId[id].name, v }));
+  const topList = (map, n) => Object.entries(map).filter(([, v]) => v > 0).sort((a,b) => b[1] - a[1] || byId[a[0]].name.localeCompare(byId[b[0]].name, 'ko')).slice(0, n).map(([id, v]) => ({ id: Number(id), name: byId[id].name, v, rank: 1 + Object.values(map).filter(x => x > v).length }));
 
   // 월별
   const months = [];
@@ -66,28 +68,48 @@ async function wrapLoad(){
   const meId = getMe(); const meP = byId[meId]; let me = null;
   if (meP) {
     const dm = meP.dormantMonths || [];
-    const pool = sess.filter(s => (!meP.joinDate || s.date >= meP.joinDate) && (!meP.leaveDate || meP.rejoinDate || s.date <= meP.leaveDate) && !dm.includes(s.date.slice(0,7)));
+    const pool = futsal.filter(s => (!meP.joinDate || s.date >= meP.joinDate) && (!meP.leaveDate || meP.rejoinDate || s.date <= meP.leaveDate) && !dm.includes(s.date.slice(0,7)));
     const inPool = pool.filter(s => (s.attendees || []).includes(meId)).length;
     const myVotes = votes.filter(v => v.candidate_id === meId).length;
     const myWins = []; awards.forEach(a => [['mvp','이달의 선수'],['growth','성장'],['thanks','감사']].forEach(([c, label]) => { if (a[c].includes(meId)) myWins.push(`${a.m}월 ${label}`); }));
     me = { name: meP.name, jersey: meP.jersey, count: cnt[meId] || 0, rank: rankOf(cnt, meId), rate: pool.length ? Math.round(inPool / pool.length * 100) : null, streak: streak[meId] || 0, votes: myVotes, wins: myWins, isNew: (meP.joinDate || '').startsWith(WRAP_YEAR) ? Number(meP.joinDate.slice(5,7)) : null };
     // 개인 결산 추가 항목 — 월별 참석, 첫 참석, 가장 자주 함께 뛴 멤버, 부문별 받은 표
-    const mine = sess.filter(s => (s.attendees || []).includes(meId));
+    const mine = futsal.filter(s => (s.attendees || []).includes(meId));
+    me.events = (cntAll[meId] || 0) - (cnt[meId] || 0);   // 풋살 외 행사(회식·야유회 등) 참석
     me.monthly = months.map(x => { const mm = String(x.m).padStart(2, '0'); return { m: x.m, n: x.n, mine: mine.filter(s => s.date.slice(5,7) === mm).length, dorm: dm.includes(WRAP_YEAR + '-' + mm) }; });
     me.first = mine[0] ? mine[0].date : null;
     const co = {}; mine.forEach(s => att(s).forEach(id => { if (id !== meId) co[id] = (co[id] || 0) + 1; }));
     me.buddies = Object.entries(co).sort((x, y) => y[1] - x[1] || byId[x[0]].name.localeCompare(byId[y[0]].name, 'ko')).slice(0, 3).map(([id, v]) => ({ name: byId[id].name, v }));
     me.votesBy = { mvp: 0, growth: 0, thanks: 0 }; votes.forEach(v => { if (v.candidate_id === meId && me.votesBy[v.category] != null) me.votesBy[v.category]++; });
+    try { me.badges = await wrapBadges(meP, tb); } catch(e){ me.badges = null; }
     me.bestMonth = me.monthly.filter(x => x.mine).sort((x, y) => y.mine - x.mine || x.m - y.m)[0] || null;
   }
 
   _wrapData = { nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
-    totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cnt).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
+    totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cntAll).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
     maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topAtt: topList(cnt, 5), topStreak: topList(streak, 3),
     awards, yearTop, lgRows, friendlies, me, nameOf: id => (byId[id] || {}).name || '' };
   return _wrapData;
 }
 
+// 결산 연도의 뱃지 — member.js badgeCompute/badgeComputeFull 과 같은 규칙이되, 연도(WRAP_YEAR)와 기준일(WRAP_CUT)을 고정한다
+// (badgeCompute 는 '올해'를 쓰므로 1월에 결산을 열면 새해 뱃지가 나온다)
+async function wrapBadges(tp, tb){
+  const Y = Number(WRAP_YEAR), all = (tb.sessions || []).filter(s => s.date && s.date <= WRAP_CUT);
+  const S = all.filter(s => s.date.startsWith(WRAP_YEAR)), has = s => Array.isArray(s.attendees) && s.attendees.includes(tp.id), mo = s => Number(s.date.slice(5,7));
+  const n = f => S.filter(s => f(s) && has(s)).length, mk = (cnt, need) => ({ n: cnt, need, got: cnt >= need });
+  const b = {
+    summer: mk(n(s => mo(s) === 7 || mo(s) === 8), 3),
+    winter: mk(all.filter(s => (s.date.startsWith(`${Y-1}-12`) || s.date.startsWith(`${Y}-01`)) && has(s)).length, 3),
+    league: mk(n(s => [3,5,9,11].includes(mo(s)) && (s.type || '풋살') === '풋살'), 3),
+    soccer: mk(n(s => s.type === '축구'), 1), dinner: mk(n(s => s.type === '회식'), 1), outing: mk(n(s => s.type === '야유회'), 1),
+    day: mk(n(s => ((s.notes || '') + ' ' + (s.label || '') + ' ' + (s.type || '')).replace(/\s/g, '').includes('싸커피데이')), 1) };
+  let drv = 0;
+  try { const rides = await fetchRides(); const alias = (typeof DRIVER_ALIAS !== 'undefined') ? DRIVER_ALIAS : {}; const given = tp.name.length >= 2 ? tp.name.slice(1) : tp.name;
+    rides.forEach(r => { const dt = r.date || ''; if (dt.slice(0,4) !== WRAP_YEAR || dt > WRAP_CUT) return; let dv = (r.driver || '').trim(); dv = alias[dv] || dv; if (dv === tp.name || dv === given) drv++; }); } catch(e){}
+  b.driver = mk(drv, 5);
+  return b;
+}
 const _wrMD = d => d ? `${Number(d.slice(5,7))}월 ${Number(d.slice(8,10))}일` : '';
 
 async function renderWrap(){
@@ -106,10 +128,15 @@ async function renderWrap(){
     </div>`;
   // 탭: 전체 결산 / 나의 결산 (로그인한 회원에게 기록이 있을 때만 '나의 결산')
   if (!me) _wrapTab = 'all';
-  if (me) html += `
-    <div class="more-tabs">
-      <button type="button" class="more-tab ${_wrapTab === 'me' ? 'on' : ''}" onclick="wrapSetTab('me')">나의 결산</button>
-      <button type="button" class="more-tab ${_wrapTab === 'all' ? 'on' : ''}" onclick="wrapSetTab('all')">전체 결산</button>
+  const showAll = !(me && _wrapTab === 'me');
+  const secs = [['num', '숫자'], ['att', '출석'], d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
+  html += `
+    <div class="wr-tabs">
+      ${me ? `<div class="more-tabs" style="margin:0">
+        <button type="button" class="more-tab ${_wrapTab === 'me' ? 'on' : ''}" onclick="wrapSetTab('me')">나의 결산</button>
+        <button type="button" class="more-tab ${_wrapTab === 'all' ? 'on' : ''}" onclick="wrapSetTab('all')">전체 결산</button>
+      </div>` : ''}
+      ${showAll ? `<div class="wr-secnav">${secs.map(([k, l]) => `<button type="button" class="wr-sec-btn" data-sec="${k}" onclick="wrapGo('${k}')">${l}</button>`).join('')}</div>` : ''}
     </div>`;
   let meHtml = '';
   if (me) {
@@ -123,7 +150,8 @@ async function renderWrap(){
         <div class="wr-stat"><b>${me.streak}</b><span>연속 출석</span></div>
         <div class="wr-stat"><b>${me.count ? me.rank + '<small>위</small>' : '—'}</b><span>참석 순위</span></div>
       </div>
-      <div class="hint" style="margin:10px 0 0">출석률은 휴면한 달과 가입 전 기간을 빼고 계산해요.</div>
+      ${me.events ? `<div class="wr-line">회식 · 야유회 등 행사 <b>${me.events}번</b></div>` : ''}
+      <div class="hint" style="margin:10px 0 0">풋살 세션 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산해요.</div>
     </div>`;
     if (me.count) meHtml += `
     <div class="section-title">나의 한 해</div>
@@ -134,6 +162,16 @@ async function renderWrap(){
       ${me.bestMonth ? `<div class="wr-row"><span class="wr-lb">가장 많이 나온 달</span><span class="wr-nm">${me.bestMonth.m}월 <span class="wr-dim">· ${me.bestMonth.mine}번</span></span></div>` : ''}
       ${me.buddies.length ? `<div class="wr-row"><span class="wr-lb">자주 함께 뛴 멤버</span><span class="wr-nm">${me.buddies.map(x => `${esc(x.name)} <span class="wr-dim">${x.v}번</span>`).join(' · ')}</span></div>` : ''}
     </div>`;
+    if (me.badges && typeof BADGE_DEFS !== 'undefined') {
+      const got = BADGE_DEFS.filter(([k]) => me.badges[k] && me.badges[k].got).length;
+      meHtml += `
+    <div class="section-title">${WRAP_YEAR} 뱃지</div>
+    <div class="card">
+      <div class="wr-badges">${BADGE_DEFS.map(([k, nm, , svg]) => { const b = me.badges[k] || { n: 0, need: 1, got: false };
+        return `<div class="wr-badge${b.got ? '' : ' off'}"><svg class="bsvg" viewBox="0 0 48 48" width="46" height="46">${svg}</svg><span>${esc(nm)}</span>${b.got ? '' : `<small>${b.n}/${b.need}</small>`}</div>`; }).join('')}</div>
+      <div class="hint" style="margin:12px 0 0">${BADGE_DEFS.length}개 중 <b style="color:var(--text)">${got}개</b>를 모았어요.</div>
+    </div>`;
+    }
     if (me.votes || me.wins.length) meHtml += `
     <div class="section-title">동료들이 보낸 표</div>
     <div class="card">
@@ -155,7 +193,7 @@ async function renderWrap(){
   }
   let allHtml = '';
   allHtml += `
-    <div class="section-title">숫자로 본 ${WRAP_YEAR}</div>
+    <div class="section-title" id="wrS-num">숫자로 본 ${WRAP_YEAR}</div>
     <div class="card">
       <div class="wr-grid three">
         <div class="wr-stat"><b>${d.nSess}</b><span>모인 날</span></div>
@@ -168,16 +206,16 @@ async function renderWrap(){
       <div class="wr-chart-t">월별 평균 참석</div>
       <div class="wr-chart">${d.months.map(x => `<div class="wr-bar${x.n ? '' : ' off'}"><i style="height:${x.n ? Math.max(5, Math.round(x.avg / maxAvg * 78)) : 0}px"></i><em>${x.n ? x.avg : ''}</em><span>${x.m}</span></div>`).join('')}</div>
     </div>
-    <div class="section-title">출석</div>
+    <div class="section-title" id="wrS-att">출석</div>
     <div class="card">
       <div class="wr-sec">가장 많이 나온 멤버</div>
-      ${d.topAtt.map((x, i) => `<div class="wr-row"><span class="wr-rk">${i + 1}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v">${x.v}회</span></div>`).join('')}
+      ${d.topAtt.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v">${x.v}회</span></div>`).join('')}
       <div class="wr-sec" style="margin-top:14px">가장 길게 이어 나온 멤버</div>
-      ${d.topStreak.map((x, i) => `<div class="wr-row"><span class="wr-rk">${i + 1}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v">${x.v}회 연속</span></div>`).join('')}
-      <div class="hint" style="margin:10px 0 0">전체 ${d.nSess}번 모임 중 참석 횟수 · 연속 출석은 풋살 ${d.nFutsal}번 기준</div>
+      ${d.topStreak.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v">${x.v}회 연속</span></div>`).join('')}
+      <div class="hint" style="margin:10px 0 0">풋살 ${d.nFutsal}번 기준이에요. 회식 · 야유회 같은 행사는 빼고 셌어요.</div>
     </div>`;
   if (d.awards.length) allHtml += `
-    <div class="section-title">이달의 선수들</div>
+    <div class="section-title" id="wrS-awards">이달의 선수들</div>
     <div class="card">
       <div class="wr-aw wr-aw-h"><span></span><span>이달의 선수</span><span>성장</span><span>감사</span></div>
       ${d.awards.map(a => `<div class="wr-aw"><span class="wr-aw-m">${a.m}월</span><span>${names(a.mvp)}</span><span>${names(a.growth)}</span><span>${names(a.thanks)}</span></div>`).join('')}
@@ -188,17 +226,17 @@ async function renderWrap(){
   if (d.lgRows.length || d.friendlies.length) {
     const resText = r => r.score ? `BLACK ${r.score.b} : ${r.score.w} WHITE` : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : String(r.result).toLowerCase() === 'draw' ? '무승부' : '<span class="wr-dim">결과 기록 없음</span>');
     allHtml += `
-    <div class="section-title">리그 · 매치</div>
+    <div class="section-title" id="wrS-league">리그 · 매치</div>
     <div class="card">
       ${d.lgRows.map(r => `<div class="wr-row"><span class="wr-lb">${r.m}월 리그</span><span class="wr-nm">${resText(r)}${r.caps.length ? `<small>감독 ${r.caps.map(esc).join(' · ')}</small>` : ''}</span></div>`).join('')}
       ${d.friendlies.map(x => `<div class="wr-row"><span class="wr-lb">${Number(x.date.slice(5,7))}/${Number(x.date.slice(8,10))} 매치</span><span class="wr-nm">BLACK ${x.b} : ${x.w} WHITE</span></div>`).join('')}
     </div>`;
   }
   if (d.newbies.length) allHtml += `
-    <div class="section-title">올해 합류한 멤버 ${d.newbies.length}명</div>
+    <div class="section-title" id="wrS-new">올해 합류한 멤버 ${d.newbies.length}명</div>
     <div class="card"><div class="wr-chips">${d.newbies.map(x => `<span class="wr-chip">${esc(x.name)}<small>${x.m}월</small></span>`).join('')}</div></div>`;
   allHtml += `
-    <div class="section-title">공유하기</div>
+    <div class="section-title" id="wrS-share">공유하기</div>
     <div class="card">
       <div class="wr-share one">
         <div class="wr-share-i"><div class="wr-thumb" id="wrThumbClub"><span>만드는 중…</span></div><button type="button" class="btn sm" onclick="wrapShare('club')">싸커피 ${WRAP_YEAR} 공유</button></div>
@@ -208,7 +246,23 @@ async function renderWrap(){
   el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : allHtml);
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
 }
-function wrapSetTab(t){ _wrapTab = t; const y = window.scrollY; renderWrap().then(() => { try { window.scrollTo(0, y); } catch(e){} }); }
+function wrapSetTab(t){
+  _wrapTab = t; const y = window.scrollY;
+  renderWrap().then(() => { try {   // 탭이 위에 붙어 있던 상태면 새 탭 내용의 첫머리부터 보이게
+    const tabs = document.querySelector('.wr-tabs'); if (!tabs) return;
+    const hero = document.querySelector('.wr-hero'); const top = hero ? hero.getBoundingClientRect().bottom + window.scrollY : 0;
+    window.scrollTo(0, Math.min(y, Math.max(0, top - 4)));
+  } catch(e){} });
+}
+// 전체 결산 섹션 바로가기 — 위에 붙은 탭 높이만큼 비켜서 스크롤
+function wrapGo(k){
+  const t = document.getElementById('wrS-' + k); if (!t) return;
+  const tabs = document.querySelector('.wr-tabs'); const off = tabs ? tabs.getBoundingClientRect().height : 0;
+  let safe = 0; try { const p = document.createElement('div'); p.style.cssText = 'position:fixed;top:0;left:-9999px;height:env(safe-area-inset-top)'; document.body.appendChild(p); safe = p.getBoundingClientRect().height; p.remove(); } catch(e){}
+  const y = t.getBoundingClientRect().top + window.scrollY - off - safe - 10;
+  try { window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } catch(e){ window.scrollTo(0, Math.max(0, y)); }
+  document.querySelectorAll('.wr-sec-btn').forEach(b => b.classList.toggle('on', b.dataset.sec === k));
+}
 function wrapFillThumbs(){
   [['club', 'wrThumbClub'], ['me', 'wrThumbMe']].forEach(([k, id]) => { const th = document.getElementById(id); if (th && _wrapFiles[k]) th.innerHTML = `<img src="${_wrapFiles[k].url}" alt="공유 이미지 미리보기">`; });
 }
@@ -219,10 +273,17 @@ async function wrapPrepare(){
   try { if (document.fonts && document.fonts.load) await Promise.race([Promise.all([document.fonts.load('120px Anton'), document.fonts.load('800 40px Pretendard')]), new Promise(r => setTimeout(r, 2500))]); } catch(e){}
   let logo = null;
   try { logo = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'scf_logo.png'; }); } catch(e){}
+  // 획득한 뱃지 아이콘(SVG → 이미지). 일부 브라우저는 SVG를 그린 캔버스를 내보내지 못해서, 실패하면 뱃지 없이 다시 그린다
+  let badgeImgs = [];
+  try { if (d.me && d.me.badges && typeof BADGE_DEFS !== 'undefined') badgeImgs = (await Promise.all(BADGE_DEFS.filter(([k]) => d.me.badges[k] && d.me.badges[k].got).map(([, , , svg]) => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null);
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="144" height="144">${svg}</svg>`); })))).filter(Boolean); } catch(e){ badgeImgs = []; }
+  let bgImg = null;
+  try { bgImg = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'scf_bg.png'; }); } catch(e){}
   for (const kind of (d.me ? ['club', 'me'] : ['club'])) {
     try {
-      const cv = wrapDraw(kind, d, logo);
-      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      const toBlob = cv => new Promise(r => { try { cv.toBlob(r, 'image/png'); } catch(e){ r(null); } });
+      let blob = await toBlob(wrapDraw(kind, d, logo, bgImg, kind === 'me' ? badgeImgs : []));
+      if (!blob && kind === 'me' && badgeImgs.length) blob = await toBlob(wrapDraw(kind, d, logo, bgImg, []));
       if (!blob) continue;
       if (_wrapFiles[kind] && _wrapFiles[kind].url) { try { URL.revokeObjectURL(_wrapFiles[kind].url); } catch(e){} }
       const name = `soccoffee-${WRAP_YEAR}${kind === 'me' ? '-me' : ''}.png`;
@@ -233,59 +294,82 @@ async function wrapPrepare(){
   }
 }
 
-function wrapDraw(kind, d, logo){
-  const W = 1080, H = 1350;
+function wrapDraw(kind, d, logo, bg, badges){
+  const W = 1080, H = 1350, M = 84;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
   const DISP = '"Anton", "Pretendard", sans-serif', BODY = '"Pretendard", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-  const GOLD = '#ddd6b6', CREAM = '#ece6d2', MUTED = '#a4b39a', LINE = '#33492f', CARD = '#1e3526', GREEN = '#5a9277';
-  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#15281b'); g.addColorStop(1, '#0c1811');
+  const GOLD = '#ddd6b6', CREAM = '#f1ecdb', MUTED = '#a9b8a0', MINT = '#6fb894', RULE = 'rgba(221,214,182,.22)';
+  // 배경: 경기장 사진 + 어두운 그라데이션(글자가 읽히게)
+  c.fillStyle = '#0c1811'; c.fillRect(0, 0, W, H);
+  if (bg) { const sc = Math.max(W / bg.width, H / bg.height), bw = bg.width * sc, bh = bg.height * sc; c.drawImage(bg, (W - bw) / 2, (H - bh) / 2, bw, bh); }
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(10,22,15,.80)'); g.addColorStop(.5, 'rgba(10,22,15,.88)'); g.addColorStop(1, 'rgba(6,13,9,.97)');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
-  // 경기장 라인 장식
-  c.strokeStyle = 'rgba(221,214,182,.07)'; c.lineWidth = 3;
-  c.beginPath(); c.arc(W / 2, H + 120, 520, 0, Math.PI * 2); c.stroke();
-  c.beginPath(); c.moveTo(0, H - 330); c.lineTo(W, H - 330); c.stroke();
-  c.strokeStyle = LINE; c.lineWidth = 2; c.strokeRect(36, 36, W - 72, H - 72);
+  c.strokeStyle = 'rgba(221,214,182,.28)'; c.lineWidth = 2; c.strokeRect(36, 36, W - 72, H - 72);
   const text = (t, x, y, font, color, align) => { c.font = font; c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'alphabetic'; c.fillText(String(t), x, y); };
+  const width = (t, font) => { c.font = font; return c.measureText(String(t)).width; };
   const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
-  // 큰 숫자는 Anton, 뒤에 붙는 한글 단위(위)는 본문 글꼴 굵게 — Anton엔 한글이 없어 얇은 대체 글꼴로 떨어지기 때문
-  const tile = (x, y, w, h, big, label, unit) => { rr(x, y, w, h, 26); c.fillStyle = CARD; c.fill(); c.strokeStyle = LINE; c.lineWidth = 2; c.stroke();
-    const fs = Math.round(h * 0.44), by = y + h * 0.60;
-    if (unit) { c.font = `${fs}px ${DISP}`; const nw = c.measureText(String(big)).width; c.font = `800 ${Math.round(fs * 0.5)}px ${BODY}`; const uw = c.measureText(unit).width; const sx = x + (w - nw - uw - 6) / 2;
-      text(big, sx, by, `${fs}px ${DISP}`, CREAM, 'left'); text(unit, sx + nw + 6, by, `800 ${Math.round(fs * 0.5)}px ${BODY}`, CREAM, 'left'); }
-    else text(big, x + w / 2, by, `${fs}px ${DISP}`, CREAM, 'center');
-    text(label, x + w / 2, y + h - 30, `600 30px ${BODY}`, MUTED, 'center'); };
+  const line = (x1, y1, x2, y2) => { c.strokeStyle = RULE; c.lineWidth = 2; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+  // 숫자(Anton) + 한글 단위(본문 굵게) — Anton엔 한글이 없어 단위는 따로 그린다
+  const num = (n, unit, x, y, size, color, align) => {
+    const nf = `${size}px ${DISP}`, uf = `800 ${Math.round(size * 0.42)}px ${BODY}`;
+    const nw = width(n, nf), uw = unit ? width(unit, uf) + size * 0.06 : 0;
+    const sx = align === 'center' ? x - (nw + uw) / 2 : x;
+    text(n, sx, y, nf, color, 'left'); if (unit) text(unit, sx + nw + size * 0.06, y, uf, color, 'left');
+    return nw + uw;
+  };
+  const bars = (items, x, y, w, h, hiMax) => {   // items: [{label, v, off}]
+    const bw = w / items.length, mx = Math.max(1, ...items.map(i => i.v));
+    items.forEach((it, i) => { const bh = it.v ? Math.max(10, it.v / mx * h) : 6, bx = x + i * bw + bw * 0.16, ww = bw * 0.68;
+      rr(bx, y + h - bh, ww, bh, Math.min(10, ww / 2)); c.fillStyle = !it.v ? 'rgba(221,214,182,.16)' : (hiMax && it.v === mx ? GOLD : MINT); c.fill();
+      if (it.v) text(it.v, bx + ww / 2, y + h - bh - 12, `700 24px ${BODY}`, CREAM, 'center'); else if (it.off) text(it.off, bx + ww / 2, y + h - 18, `600 20px ${BODY}`, MUTED, 'center');
+      text(it.label, bx + ww / 2, y + h + 38, `600 24px ${BODY}`, MUTED, 'center'); });
+  };
   // 머리
-  if (logo) { const lh = 92, lw = logo.width / logo.height * lh; c.drawImage(logo, 84, 84, lw, lh); }
-  text('SOCCOFFEE FC', W - 84, 128, `44px ${DISP}`, GOLD, 'right');
-  text(kind === 'me' ? `나의 ${WRAP_YEAR}` : `${WRAP_YEAR} 결산`, W - 84, 172, `700 30px ${BODY}`, MUTED, 'right');
+  if (logo) { const lh = 88, lw = logo.width / logo.height * lh; c.drawImage(logo, M, 78, lw, lh); }
+  text('SOCCOFFEE FC', W - M, 122, `42px ${DISP}`, GOLD, 'right');
+  text(`${_wrMD(d.first)} — ${_wrMD(d.last)}`, W - M, 162, `600 26px ${BODY}`, MUTED, 'right');
 
   if (kind === 'club') {
-    text(WRAP_YEAR, 84, 400, `220px ${DISP}`, GOLD);
-    text('함께 뛴 한 해', 88, 462, `800 46px ${BODY}`, CREAM);
-    const gx = 84, gy = 520, gw = 290, gh = 200, gap = 21;
-    const tiles = [[d.nSess, '모인 날'], [d.totalAtt.toLocaleString(), '누적 참석'], [d.avg, '평균 참석'], [d.newbies.length, '새 멤버'], [d.maxS ? d.maxS.n : '-', '최다 참석'], [d.guests, '게스트']];
-    tiles.forEach(([b, l], i) => tile(gx + (i % 3) * (gw + gap), gy + Math.floor(i / 3) * (gh + gap), gw, gh, b, l));
-    // 월별 평균 참석 막대
-    const cy = 1012, ch = 160, cx = 84, cw = W - 168, bw = cw / 12, mx = Math.max(1, ...d.months.map(x => x.avg));
-    text('월별 평균 참석', cx, cy - 26, `700 28px ${BODY}`, MUTED);
-    d.months.forEach((x, i) => { const h = x.n ? Math.max(8, x.avg / mx * (ch - 40)) : 0; const bx = cx + i * bw + 12, by = cy + ch - h;
-      if (h) { rr(bx, by, bw - 24, h, 8); c.fillStyle = GREEN; c.fill(); text(x.avg, bx + (bw - 24) / 2, by - 10, `700 22px ${BODY}`, CREAM, 'center'); }
-      text(x.m, bx + (bw - 24) / 2, cy + ch + 34, `600 24px ${BODY}`, MUTED, 'center'); });
+    text(`${WRAP_YEAR} 결산`, M + 4, 300, `800 34px ${BODY}`, MINT);
+    text(WRAP_YEAR, M - 6, 566, `270px ${DISP}`, GOLD);
+    text('함께 뛴 한 해', M + 4, 640, `800 54px ${BODY}`, CREAM);
+    // 숫자 6개 — 3열 2행, 선으로만 나눈다
+    const cells = [[d.nSess, '번', '모인 날'], [d.totalAtt.toLocaleString(), '명', '누적 참석'], [d.avg, '명', '평균 참석'], [d.newbies.length, '명', '새 멤버'], [d.maxS ? d.maxS.n : '-', d.maxS ? '명' : '', '최다 참석'], [d.guests, '명', '게스트']];
+    const gx = M, gw = (W - M * 2) / 3, gy = 694, gh = 150;
+    line(M, gy, W - M, gy); line(M, gy + gh, W - M, gy + gh); line(M, gy + gh * 2, W - M, gy + gh * 2);
+    cells.forEach(([n, u, l], i) => { const cx = gx + (i % 3) * gw + gw / 2, cy = gy + Math.floor(i / 3) * gh;
+      if (i % 3) line(gx + (i % 3) * gw, cy + 26, gx + (i % 3) * gw, cy + gh - 26);
+      num(n, u, cx, cy + 96, 82, CREAM, 'center'); text(l, cx, cy + 134, `600 26px ${BODY}`, MUTED, 'center'); });
+    text('월별 평균 참석', M + 4, 1046, `700 26px ${BODY}`, MUTED);
+    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1086, W - M * 2, 112, true);
   } else {
     const me = d.me;
-    if (me.jersey != null) text(me.jersey, 84, 420, `240px ${DISP}`, GOLD);
-    text(me.name, 88, 496, `800 64px ${BODY}`, CREAM);
-    if (me.isNew) text(`${me.isNew}월에 합류`, 88, 546, `600 30px ${BODY}`, MUTED);
-    const gx = 84, gy = 600, gw = 445, gh = 210, gap = 22;
-    const tiles = [[me.count, '참석'], [me.rate == null ? '-' : me.rate + '%', '출석률'], [me.streak, '연속 출석'], me.count ? [me.rank, '참석 순위', '위'] : ['-', '참석 순위']];
-    tiles.forEach(([b, l, u], i) => tile(gx + (i % 2) * (gw + gap), gy + Math.floor(i / 2) * (gh + gap), gw, gh, b, l, u));
-    let y = 1110;
-    if (me.votes) { text(`동료들에게 받은 표  ${me.votes}표`, 88, y, `700 36px ${BODY}`, CREAM); y += 56; }
-    if (me.wins.length) { const w = me.wins.slice(0, 4).join(' · ') + (me.wins.length > 4 ? ' 외' : ''); text(w, 88, y, `700 32px ${BODY}`, GOLD); }
+    // 등번호 — 오른쪽에 큰 윤곽선 숫자
+    if (me.jersey != null) { c.save(); c.font = `600px ${DISP}`; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.lineWidth = 3; c.strokeStyle = 'rgba(221,214,182,.20)'; c.strokeText(String(me.jersey), W - 60, 760); c.restore(); }
+    text(`나의 ${WRAP_YEAR}`, M + 4, 300, `800 34px ${BODY}`, MINT);
+    text(me.name, M, 392, `800 88px ${BODY}`, CREAM);
+    // 알약 — 합류 월 · 받은 표 · 수상
+    const pills = []; if (me.isNew) pills.push(`${me.isNew}월 합류`); me.wins.slice(0, 2).forEach(w => pills.push(w)); if (me.votes) pills.push(`받은 표 ${me.votes}`);
+    let px = M; pills.forEach(t => { const f = `700 28px ${BODY}`, tw = width(t, f); if (px + tw + 44 > W - M) return;
+      rr(px, 424, tw + 44, 54, 27); c.fillStyle = 'rgba(111,184,148,.18)'; c.fill(); c.strokeStyle = 'rgba(111,184,148,.55)'; c.lineWidth = 2; c.stroke();
+      text(t, px + 22, 461, f, CREAM); px += tw + 44 + 12; });
+    // 대표 숫자
+    num(me.count, '번', M - 6, 800, 310, GOLD);
+    text('함께 뛰었어요', M + 4, 874, `800 54px ${BODY}`, CREAM);
+    // 획득한 뱃지 — 오른쪽 정렬
+    if (badges && badges.length) { const bs = 58, gap = 8; let bx = W - M - badges.length * bs - (badges.length - 1) * gap;
+      badges.forEach(im => { try { c.drawImage(im, bx, 826, bs, bs); } catch(e){} bx += bs + gap; }); }
+    // 숫자 3개
+    const cells = [[me.rate == null ? '-' : me.rate, me.rate == null ? '' : '%', '출석률'], [me.streak, '회', '연속 출석'], [me.count ? me.rank : '-', me.count ? '위' : '', '참석 순위']];
+    const gy = 920, gh = 150, gw = (W - M * 2) / 3;
+    line(M, gy, W - M, gy); line(M, gy + gh, W - M, gy + gh);
+    cells.forEach(([n, u, l], i) => { const cx = M + i * gw + gw / 2; if (i) line(M + i * gw, gy + 26, M + i * gw, gy + gh - 26);
+      num(n, u, cx, gy + 92, 80, CREAM, 'center'); text(l, cx, gy + 128, `600 26px ${BODY}`, MUTED, 'center'); });
+    bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, 1108, W - M * 2, 92, false);
   }
-  text('soccoffee.co.kr', 84, H - 84, `600 28px ${BODY}`, MUTED);
-  text('@soccoffee__', W - 84, H - 84, `600 28px ${BODY}`, MUTED, 'right');
+  text('soccoffee.co.kr', M, H - 66, `600 26px ${BODY}`, MUTED);
+  text('@soccoffee__', W - M, H - 66, `600 26px ${BODY}`, MUTED, 'right');
   return cv;
 }
 

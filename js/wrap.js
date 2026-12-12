@@ -186,7 +186,7 @@ async function renderWrap(){
       <div class="hint" style="margin:10px 0 0">투표는 ${d.awards[0].m}월부터 시작했어요.</div>
     </div>`;
   if (d.lgRows.length || d.friendlies.length) {
-    const resText = r => r.score ? `BLACK ${r.score.b} : ${r.score.w} WHITE` : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : r.result === 'DRAW' ? '무승부' : '<span class="wr-dim">결과 기록 없음</span>');
+    const resText = r => r.score ? `BLACK ${r.score.b} : ${r.score.w} WHITE` : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : String(r.result).toLowerCase() === 'draw' ? '무승부' : '<span class="wr-dim">결과 기록 없음</span>');
     allHtml += `
     <div class="section-title">리그 · 매치</div>
     <div class="card">

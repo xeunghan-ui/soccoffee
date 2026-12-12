@@ -345,13 +345,13 @@ function wrapDraw(kind, d, logo, bg, badges){
     bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1086, W - M * 2, 112, true);
   } else {
     const me = d.me;
-    // 등번호 — 오른쪽에 큰 윤곽선 숫자
-    if (me.jersey != null) { c.save(); c.font = `600px ${DISP}`; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.lineWidth = 3; c.strokeStyle = 'rgba(221,214,182,.20)'; c.strokeText(String(me.jersey), W - 60, 760); c.restore(); }
+    // 등번호 — 이름 오른쪽에 윤곽선 숫자(2026-12-12: 화면 절반을 덮던 크기에서 줄임)
+    if (me.jersey != null) { c.save(); c.font = `250px ${DISP}`; c.textAlign = 'right'; c.textBaseline = 'alphabetic'; c.lineWidth = 3; c.strokeStyle = 'rgba(221,214,182,.38)'; c.strokeText(String(me.jersey), W - M, 478); c.restore(); }
     text(`나의 ${WRAP_YEAR}`, M + 4, 300, `800 34px ${BODY}`, MINT);
     text(me.name, M, 392, `800 88px ${BODY}`, CREAM);
     // 알약 — 합류 월 · 받은 표 · 수상
     const pills = []; if (me.isNew) pills.push(`${me.isNew}월 합류`); me.wins.slice(0, 2).forEach(w => pills.push(w)); if (me.votes) pills.push(`받은 표 ${me.votes}`);
-    let px = M; pills.forEach(t => { const f = `700 28px ${BODY}`, tw = width(t, f); if (px + tw + 44 > W - M) return;
+    let px = M; pills.forEach(t => { const f = `700 28px ${BODY}`, tw = width(t, f); if (px + tw + 44 > W - M - (me.jersey != null ? 280 : 0)) return;
       rr(px, 424, tw + 44, 54, 27); c.fillStyle = 'rgba(111,184,148,.18)'; c.fill(); c.strokeStyle = 'rgba(111,184,148,.55)'; c.lineWidth = 2; c.stroke();
       text(t, px + 22, 461, f, CREAM); px += tw + 44 + 12; });
     // 대표 숫자

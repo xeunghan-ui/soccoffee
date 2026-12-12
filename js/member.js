@@ -197,7 +197,7 @@ async function deleteRide(id) {
 }
 
 /* ---------- UI ---------- */
-const ALL_TABS = ['home','att','dues','list','potm','rank','more','mine','faq','squad','ops','draft'];
+const ALL_TABS = ['home','att','dues','list','potm','rank','more','mine','faq','squad','ops','draft','wrap'];
 const _tabScroll = {};   // 탭별 마지막 스크롤 위치 — 탭을 오가도 보던 자리 유지
 function switchTab(tab, mode) {
   if (tab === 'ops' && !isAdmin()) tab = 'home';   // 운영진 전용 탭은 비운영진 직접 접근 차단
@@ -250,6 +250,7 @@ function switchTab(tab, mode) {
   if (tab === 'faq')  _rp = renderFaq();
   if (tab === 'squad') _rp = renderSquad();
   if (tab === 'draft') _rp = draftRender();
+  if (tab === 'wrap' && typeof renderWrap === 'function') _rp = renderWrap();   // 연말 결산(js/wrap.js)
   return _rp;
 }
 
@@ -2345,6 +2346,7 @@ async function renderMore() {
   const admin = isAdmin();
   const memberItems = [
     ['faq', '이용 가이드 / FAQ', '자주 묻는 질문 · 이용 방법'],
+    ['wrap', '2026 결산', '올해 기록 · 공유 이미지'],
   ];
   // 운영진 메뉴 = 옛 운영진 탭의 내부 기능들을 개별 항목으로(공지·세션·회비·투표·설정 + 팀빌더)
   const adminItems = [
@@ -2874,7 +2876,7 @@ async function renderHome() {
     }
   } catch(e){}
   // 회원증은 홈에 두지 않는다 — 제휴가 아직 확정 전이라 노출 최소화, 더보기 > 설정에만 둔다 (2026-09-18 총괄)
-  let html = seasonBanner + lgScoreHome + lgApplyHome + dash + badgeHome + voteHome + dash2 + uniHome + `<div class="section-title">다가오는 매치</div>`;
+  let html = (typeof wrapHomeBanner === 'function' ? wrapHomeBanner() : '') + seasonBanner + lgScoreHome + lgApplyHome + dash + badgeHome + voteHome + dash2 + uniHome + `<div class="section-title">다가오는 매치</div>`;
   html += sessions.length > 1
     ? `<div class="sess-carousel" id="sessCarousel" onscroll="updateSessDots()">${sessCards.join('')}</div>
        <div class="sess-dots">

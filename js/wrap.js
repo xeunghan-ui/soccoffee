@@ -59,13 +59,30 @@ async function wrapLoad(){
   const yearTop = {}; Object.keys(yearTally).forEach(c => { yearTop[c] = Object.entries(yearTally[c]).sort((a,b) => b[1] - a[1]).slice(0, 3).map(([id]) => byId[id].name); });
 
   // 리그·매치
-  let league = {}; try { const s = await fetchSettings(); league = (s && s.league) || {}; } catch(e){}
+  let settings = {}; try { settings = (await fetchSettings()) || {}; } catch(e){}
+  const league = settings.league || {};
   const matches = (tb.matches || []).filter(x => x.date && x.date.startsWith(WRAP_YEAR) && x.date <= WRAP_CUT);
   const lgRows = Object.keys(league).filter(m => m.startsWith(WRAP_YEAR)).sort().map(m => {
     const d = league[m] || {}; const mt = matches.find(x => x.leagueMonth === m);
     return { m: Number(m.slice(5)), caps: (d.captains || []).map(id => (byId[id] || {}).name).filter(Boolean), result: (d.match && d.match.result) || null, score: mt ? { b: mt.blackScore, w: mt.whiteScore } : null };
   });
   const friendlies = matches.filter(x => !x.leagueMonth).map(x => ({ date: x.date, b: x.blackScore, w: x.whiteScore }));
+
+  // 월별 이벤트 — 기록에서 자동으로 뽑는다: 풋살 외 일정·메모가 붙은 세션(매치데이 등)·리그 결과·제도 시작(투표·정원제)·새 멤버
+  const appSess = settings.sessions || [];
+  const evName = s => { const note = (s.notes || '').trim(); if (note) return note; const ap = appSess.find(x => x.date === s.date && x.label && x.label !== 'EVENT'); if (ap) return ap.label; return s.type === '축구' ? '싸커피 축구' : (s.type || '모임'); };
+  const tl = {}; const tlAdd = (date, m, text, sub) => { (tl[m] = tl[m] || []).push({ date, text, sub: sub || '' }); };
+  const scoreText = (b, w) => `BLACK ${b} : ${w} WHITE`;
+  sess.forEach(s => { if ((s.type || '풋살') === '풋살' && !(s.notes || '').trim()) return; const mt = matches.find(x => x.date === s.date && !x.leagueMonth);
+    tlAdd(s.date, Number(s.date.slice(5,7)), evName(s), [mt ? scoreText(mt.blackScore, mt.whiteScore) : '', `${att(s).length}명 참석`].filter(Boolean).join(' · ')); });
+  lgRows.forEach(r => { const mm = String(r.m).padStart(2, '0'), mt = matches.find(x => x.leagueMonth === `${WRAP_YEAR}-${mm}`);
+    const res = r.score ? scoreText(r.score.b, r.score.w) + (r.score.b === r.score.w ? ' 무승부' : '') : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : String(r.result).toLowerCase() === 'draw' ? '무승부' : '');
+    tlAdd(mt ? mt.date : `${WRAP_YEAR}-${mm}-97`, r.m, `${r.m}월 팀 리그`, [res, r.caps.length ? '감독 ' + r.caps.join(' · ') : ''].filter(Boolean).join(' · ')); });
+  if (awards.length && awards[0].m > 1) tlAdd(`${awards[0].month}-00`, awards[0].m, '이달의 선수 투표 시작');
+  { const capKeys = Object.keys(settings.capacity || {}).sort(); const capM = capKeys.find(k => k.startsWith(WRAP_YEAR));
+    if (capM && !capKeys.some(k => k < WRAP_YEAR) && Number(capM.slice(5)) > 1) tlAdd(`${capM}-00`, Number(capM.slice(5)), '활동 정원제 시작'); }
+  [...new Set(newbies.map(x => x.m))].forEach(m => { const who = newbies.filter(x => x.m === m); tlAdd(`${WRAP_YEAR}-${String(m).padStart(2, '0')}-98`, m, `새 멤버 ${who.length}명 합류`, who.map(x => x.name).join(' · ')); });
+  const timeline = Object.keys(tl).map(Number).sort((a, b) => a - b).map(m => ({ m, items: tl[m].sort((a, b) => a.date.localeCompare(b.date)).map(i => ({ day: /-\d{2}$/.test(i.date) && Number(i.date.slice(8)) <= 31 && Number(i.date.slice(8)) > 0 ? `${Number(i.date.slice(5,7))}/${Number(i.date.slice(8))}` : '', text: i.text, sub: i.sub })) }));
 
   // 나의 기록
   const meId = getMe(); const meP = byId[meId]; let me = null;
@@ -100,7 +117,7 @@ async function wrapLoad(){
   _wrapData = { nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
     totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cnt).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
     maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topRate, rateMin,
-    awards, yearTop, lgRows, friendlies, me, nameOf: id => (byId[id] || {}).name || '' };
+    awards, yearTop, lgRows, friendlies, timeline, me, nameOf: id => (byId[id] || {}).name || '' };
   return _wrapData;
 }
 
@@ -140,7 +157,7 @@ async function renderWrap(){
   // 탭: 전체 결산 / 나의 결산 (로그인한 회원에게 기록이 있을 때만 '나의 결산')
   if (!me) _wrapTab = 'all';
   const showAll = !(me && _wrapTab === 'me');
-  const secs = [['num', '숫자'], ['att', '출석'], d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
+  const secs = [['num', '숫자'], ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
   html += `
     <div class="wr-tabs">
       ${me ? `<div class="more-tabs" style="margin:0">
@@ -242,6 +259,11 @@ async function renderWrap(){
       <div class="wr-sec">출석률 TOP 5</div>
       ${d.topRate.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v"><b style="color:var(--text)">${x.rate}%</b> · ${x.a}/${x.c}</span></div>`).join('')}
       <div class="hint" style="margin:10px 0 0">출석률은 랭킹 탭과 같은 기준이에요(휴면한 달 제외 · ${d.rateMin}번 이상 집계된 회원).</div>
+    </div>`;
+  if (d.timeline.length) allHtml += `
+    <div class="section-title" id="wrS-events">월별 이벤트</div>
+    <div class="card">
+      ${d.timeline.map(t => `<div class="wr-tl"><span class="wr-tl-m">${t.m}월</span><div class="wr-tl-b">${t.items.map(i => `<div class="wr-tl-i"><b>${esc(i.text)}</b>${i.day ? `<em>${i.day}</em>` : ''}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</div>`).join('')}</div></div>`).join('')}
     </div>`;
   if (d.awards.length) allHtml += `
     <div class="section-title" id="wrS-awards">이달의 선수들</div>
@@ -363,7 +385,6 @@ function wrapDraw(kind, d, logo, bg, badges){
     let y = 300;
     const yw = width(WRAP_YEAR, `108px ${DISP}`);
     text(WRAP_YEAR, M, y, `108px ${DISP}`, CREAM);
-    text('숫자로 본 싸커피', M + yw + 34, y - 22, `800 52px ${BODY}`, CREAM);
     y += 44; line(M, y, W - M, y); y += 10;
     const cells = [[d.nSess + '번', '전체 일정'], [d.nFutsal + '번', '풋살'], [(d.nSess - d.nFutsal) + '번', '모임 · 행사'],
       [d.totalAtt.toLocaleString() + '명', '누적 참석'], [d.avg + '명', '평균 참석'], [d.maxS ? d.maxS.n + '명' : '—', '최다 참석'],

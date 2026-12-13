@@ -87,6 +87,7 @@ async function wrapLoad(){
       me.dormMonths = dmo.size; me.poolMonths = pm.size; me.dormRate = pm.size ? Math.round(dmo.size / pm.size * 1000) / 10 : null; }   // 랭킹 탭 '휴면율'과 같은 산식
     try { me.profile = await getProfile(meId); } catch(e){ me.profile = null; }   // 홈 '내 프로필'과 같은 내용(포지션·한마디·강점·약점)
     try { me.badges = await wrapBadges(meP, tb); } catch(e){ me.badges = null; }
+    me.badgeGot = me.badges ? Object.values(me.badges).filter(b => b && b.got).length : null;
     // 홈 '내 프로필' 지표와 같은 구성 — 가입월·함께한 기간은 memberStats(탈퇴~재가입 공백 제외 규칙 포함)를 그대로 쓴다
     try { const st = await memberStats(meId, meP.joinDate); me.join = st.join || meP.joinDate || null; me.months = st.months; } catch(e){ me.join = meP.joinDate || null; me.months = null; }
     try { const w = computeWinStats(matches)[meId]; me.win = (w && w.played) ? Math.round((w.w + w.d * 0.5) / w.played * 100) : null; } catch(e){ me.win = null; }
@@ -156,17 +157,17 @@ async function renderWrap(){
         <span style="flex-shrink:0;align-self:flex-start;font-size:11px;font-weight:800;color:var(--win)">${WRAP_YEAR} 결산</span>
       </div>
       <div class="pc-mini">
-        <div><div class="v">${me.join ? me.join.slice(0,7).replace('-', '.') : '—'}</div><div class="k">가입월</div></div>
-        <div><div class="v">${me.months > 0 ? me.months + '개월' : (me.months === 0 ? '이번 달' : '—')}</div><div class="k">함께한 기간</div></div>
         <div><div class="v">${me.total}회</div><div class="k">전체 일정 참여</div></div>
         <div><div class="v">${me.futsal}회</div><div class="k">풋살 참여</div></div>
         <div><div class="v">${me.events}회</div><div class="k">모임 · 행사 참여</div></div>
-        <div><div class="v">${me.rate == null ? '—' : Math.round(me.rate) + '%'}</div><div class="k">올해 출석률</div></div>
+        <div><div class="v">${me.rate == null ? '—' : Math.round(me.rate) + '%'}</div><div class="k">출석률</div></div>
         <div><div class="v">${me.rank ? me.rank + '위' : '—'}</div><div class="k">출석률 순위</div></div>
         <div><div class="v">${me.dormRate == null ? '—' : Math.round(me.dormRate) + '%'}</div><div class="k">휴면율</div></div>
-        <div><div class="v">${me.win == null ? '—' : me.win + '%'}</div><div class="k">올해 승률</div></div>
+        <div><div class="v">${me.win == null ? '—' : me.win + '%'}</div><div class="k">승률</div></div>
+        <div><div class="v">${me.votes}표</div><div class="k">받은 표</div></div>
+        <div><div class="v">${me.badgeGot == null ? '—' : me.badgeGot + '개'}</div><div class="k">뱃지</div></div>
       </div>
-      <div class="hint" style="margin:12px 0 0">랭킹 탭과 같은 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산하고, 휴면율은 올해 재적한 달 중 휴면한 달의 비율이에요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
+      <div class="hint" style="margin:12px 0 0">모두 ${WRAP_YEAR}년 기록이에요. 랭킹 탭과 같은 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산하고, 휴면율은 올해 재적한 달 중 휴면한 달의 비율이에요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
     </div>`;
     if (me.count) meHtml += `
     <div class="section-title">나의 한 해</div>
@@ -373,11 +374,11 @@ function wrapDraw(kind, d, logo, bg, badges){
     if (pf.pos && typeof posLabel === 'function') { const pl = posLabel(pf.pos), pfnt = `800 28px ${BODY}`, pw = width(pl, pfnt) + 32, px0 = nx + width(me.name, nf) + 18;
       rr(px0, y - 64, pw, 48, 12); c.fillStyle = GOLD; c.fill(); text(pl, px0 + 16, y - 30, pfnt, '#15281b'); }
     y += 44;
-    // 지표 9개 — 홈 카드처럼 굵은 본문 글꼴 값 + 작은 설명
+    // 지표 9개 — 전부 올해 기준(가입월·함께한 기간은 뺐다, 2026-12-13 총괄). 홈 카드처럼 굵은 본문 글꼴 값 + 작은 설명
     line(M, y, W - M, y); y += 10;
-    const cells = [[me.join ? me.join.slice(0,7).replace('-', '.') : '—', '가입월'], [me.months > 0 ? me.months + '개월' : '—', '함께한 기간'], [me.total + '회', '전체 일정 참여'],
-      [me.futsal + '회', '풋살 참여'], [me.events + '회', '모임 · 행사 참여'], [me.rate == null ? '—' : Math.round(me.rate) + '%', '올해 출석률'],
-      [me.rank ? me.rank + '위' : '—', '출석률 순위'], [me.dormRate == null ? '—' : Math.round(me.dormRate) + '%', '휴면율'], [me.win == null ? '—' : me.win + '%', '올해 승률']];
+    const cells = [[me.total + '회', '전체 일정 참여'], [me.futsal + '회', '풋살 참여'], [me.events + '회', '모임 · 행사 참여'],
+      [me.rate == null ? '—' : Math.round(me.rate) + '%', '출석률'], [me.rank ? me.rank + '위' : '—', '출석률 순위'], [me.dormRate == null ? '—' : Math.round(me.dormRate) + '%', '휴면율'],
+      [me.win == null ? '—' : me.win + '%', '승률'], [me.votes + '표', '받은 표'], [me.badgeGot == null ? '—' : me.badgeGot + '개', '뱃지']];
     const rh = 136, gw = (W - M * 2) / 3;
     cells.forEach(([v, l], i) => { const cx = M + (i % 3) * gw + gw / 2, cy = y + Math.floor(i / 3) * rh;
       text(v, cx, cy + 64, `800 48px ${BODY}`, CREAM, 'center'); text(l, cx, cy + 108, `500 28px ${BODY}`, MUTED, 'center'); });

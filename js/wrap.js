@@ -354,7 +354,7 @@ function wrapSetTab(t){
    · 회원 모두가 읽는다. 익명을 고르면 작성자를 아예 저장하지 않는다(화면에서만 가리는 게 아님).
    · 저장: club_settings 에 글 하나당 한 줄(id = rp2026_…) — 여러 명이 동시에 써도 서로 덮어쓰지 않는다.
    · 지우기: 줄 삭제 권한이 없어서 hidden 표시만 하고 내용은 비운다. 실명 글은 본인, 익명 글은 쓴 기기에서, 총괄은 모든 글. */
-const WRAP_RP_PREFIX = `rp${WRAP_YEAR}_`, WRAP_RP_MAX = 200, WRAP_RP_LIMIT = 5;
+const WRAP_RP_PREFIX = `rp${WRAP_YEAR}_`, WRAP_RP_MAX = 200;   // 한 사람이 여러 개 남길 수 있다(개수 제한 없음 — 2026-12-13 총괄)
 const WRAP_RP_MINE_KEY = `socoffee_rp_mine_${WRAP_YEAR}`;
 let _wrapRp = null, _wrapRpBusy = false, _wrapRpAsk = null;
 function wrapRpMine(){ try { const v = JSON.parse(localStorage.getItem(WRAP_RP_MINE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
@@ -388,7 +388,7 @@ function wrapRpHtml(){
         <span class="wr-rp-c" id="wrRpCnt">0/${WRAP_RP_MAX}</span>
         <button type="button" class="btn sm" id="wrRpBtn" onclick="wrapRpSend()">남기기</button>
       </div>
-      <div class="hint" style="margin:10px 0 0">남긴 글은 회원 모두가 볼 수 있어요. 익명을 고르면 누가 썼는지 저장하지 않아요.</div>` : `<div class="hint" style="margin:0">로그인하면 글을 남길 수 있어요.</div>`}
+      <div class="hint" style="margin:10px 0 0">여러 번 남겨도 돼요. 남긴 글은 회원 모두가 볼 수 있고, 익명을 고르면 누가 썼는지 저장하지 않아요.</div>` : `<div class="hint" style="margin:0">로그인하면 글을 남길 수 있어요.</div>`}
     </div>
     <div class="section-title" id="wrRpTitle">${wrapRpTitle()}</div>
     <div id="wrRpList">${wrapRpListHtml()}</div>`;
@@ -400,7 +400,6 @@ async function wrapRpSend(){
   const ta = document.getElementById('wrRpText'), an = document.getElementById('wrRpAnon'); if (!ta) return;
   const text = ta.value.trim().replace(/\n{3,}/g, '\n\n').slice(0, WRAP_RP_MAX);
   if (!text) { toast('한마디를 적어 주세요'); return; }
-  if ((_wrapRp || []).filter(wrapRpIsMine).length >= WRAP_RP_LIMIT) { toast(`한 사람이 ${WRAP_RP_LIMIT}개까지 남길 수 있어요`); return; }
   const anon = !!(an && an.checked);
   _wrapRpBusy = true; const btn = document.getElementById('wrRpBtn'); if (btn) { btn.disabled = true; btn.textContent = '남기는 중…'; }
   try {

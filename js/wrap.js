@@ -186,6 +186,8 @@ async function renderWrap(){
   if (!me && _wrapTab === 'me') _wrapTab = 'all';
   const showAll = _wrapTab === 'all';
   const secs = [['num', '숫자'], d.firsts.length ? ['first', '시작'] : null, ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
+  // 나의 결산 섹션 칩 — 아래 meHtml 의 섹션 노출 조건과 같게 맞춘다
+  const secsMe = me ? [['mcard', '기록'], me.count ? ['myear', '한 해'] : null, (me.badges && typeof BADGE_DEFS !== 'undefined') ? ['mbadge', '뱃지'] : null, (me.count || me.total) ? ['mmonth', '월별'] : null, (me.votes || me.wins.length) ? ['mvote', '받은 표'] : null, ['mshare', '공유']].filter(Boolean) : [];
   html += `
     <div class="wr-tabs">
       <div class="more-tabs" style="margin:0">
@@ -193,17 +195,17 @@ async function renderWrap(){
         <button type="button" class="more-tab ${_wrapTab === 'all' ? 'on' : ''}" onclick="wrapSetTab('all')">전체 결산</button>
         <button type="button" class="more-tab ${_wrapTab === 'rp' ? 'on' : ''}" onclick="wrapSetTab('rp')">롤링 페이퍼</button>
       </div>
-      ${showAll ? `<div class="wr-secnav">${secs.map(([k, l]) => `<button type="button" class="wr-sec-btn" data-sec="${k}" onclick="wrapGo('${k}')">${l}</button>`).join('')}</div>` : ''}
+      ${(showAll || (me && _wrapTab === 'me')) ? `<div class="wr-secnav">${(showAll ? secs : secsMe).map(([k, l]) => `<button type="button" class="wr-sec-btn" data-sec="${k}" onclick="wrapGo('${k}')">${l}</button>`).join('')}</div>` : ''}
     </div>`;
   let meHtml = '';
   if (me) {
     const mxMine = Math.max(1, ...me.monthly.map(x => x.mine));
     meHtml += `
-    <div class="card wr-me" style="padding:16px">
+    <div class="card wr-me" id="wrS-mcard" style="padding:16px">
       <div style="display:flex;align-items:center;gap:14px">
         <div class="pc-jersey" style="font-size:38px">${me.jersey != null ? esc(String(me.jersey)) : '–'}</div>
         <div style="min-width:0;flex:1"><div class="pc-name" style="margin:0">${esc(me.name)}${(me.profile && me.profile.pos) ? ` <span class="pf-chip pos" style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;vertical-align:middle">${esc(posLabel(me.profile.pos))}</span>` : ''}</div></div>
-        <span style="flex-shrink:0;align-self:flex-start;font-size:11px;font-weight:800;color:var(--win)">${WRAP_YEAR} 결산</span>
+        <span style="flex-shrink:0;align-self:flex-start;font-size:11px;font-weight:800;color:var(--win)">${WRAP_YEAR} 결산${wrapQ('mcard')}</span>
       </div>
       <div class="pc-mini">
         <div><div class="v">${me.total}회</div><div class="k">전체 일정 참여</div></div>
@@ -216,10 +218,10 @@ async function renderWrap(){
         <div><div class="v">${me.votes}표</div><div class="k">받은 표</div></div>
         <div><div class="v">${me.badgeGot == null ? '—' : me.badgeGot + '개'}</div><div class="k">뱃지</div></div>
       </div>
-      <div class="hint" style="margin:12px 0 0">모두 ${WRAP_YEAR}년 기록이에요. 랭킹 탭과 같은 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산하고, 휴면율은 올해 재적한 달 중 휴면한 달의 비율이에요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
+      <div class="wr-tip in hidden" id="wrTip-mcard">모두 ${WRAP_YEAR}년 기록이에요. 랭킹 탭과 같은 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산하고, 휴면율은 올해 재적한 달 중 휴면한 달의 비율이에요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
     </div>`;
     if (me.count) meHtml += `
-    <div class="section-title">나의 한 해</div>
+    <div class="section-title" id="wrS-myear">나의 한 해</div>
     <div class="card">
       <div class="wr-chart-t" style="margin-top:0">월별 참석 횟수</div>
       <div class="wr-chart">${me.monthly.map(x => `<div class="wr-bar${x.mine ? '' : ' off'}"><em>${x.mine || (x.dorm ? '휴' : '')}</em><i style="height:${x.mine ? Math.max(5, Math.round(x.mine / mxMine * 78)) : 0}px"></i><span>${x.m}</span></div>`).join('')}</div>
@@ -230,7 +232,7 @@ async function renderWrap(){
     if (me.badges && typeof BADGE_DEFS !== 'undefined') {
       const got = BADGE_DEFS.filter(([k]) => me.badges[k] && me.badges[k].got).length;
       meHtml += `
-    <div class="section-title">${WRAP_YEAR} 뱃지</div>
+    <div class="section-title" id="wrS-mbadge">${WRAP_YEAR} 뱃지</div>
     <div class="card">
       <div class="wr-badges">${BADGE_DEFS.map(([k, nm, , svg]) => { const b = me.badges[k] || { n: 0, need: 1, got: false };
         return `<div class="wr-badge${b.got ? '' : ' off'}"><svg class="bsvg" viewBox="0 0 48 48" width="46" height="46">${svg}</svg><span>${esc(nm)}</span>${b.got ? '' : `<small>${b.n}/${b.need}</small>`}</div>`; }).join('')}</div>
@@ -239,16 +241,16 @@ async function renderWrap(){
     </div>`;
     }
     if (me.count || me.total) meHtml += `
-    <div class="section-title">월별 기록</div>
+    <div class="section-title" id="wrS-mmonth">월별 기록${wrapQ('mmonth')}</div>
+    <div class="wr-tip hidden" id="wrTip-mmonth">참석은 내가 나온 횟수 / 그 달 전체 일정 수예요. 밝게 표시된 이벤트는 내가 참석한 일정이에요.</div>
     <div class="card">
       <div class="wr-mo wr-mo-h"><span>월</span><span>참석</span><span>받은 표</span></div>
       ${me.monthly.map(x => { const chips = [x.dorm ? '<span class="wr-ev">휴면</span>' : '', ...x.wins.map(w => `<span class="wr-ev win">${esc(w)}</span>`),
           ...x.events.map(e => `<span class="wr-ev${e.went ? ' on' : ''}">${esc(e.name)}${e.res ? ` · ${e.res}` : ''}</span>`)].filter(Boolean).join('');
         return `<div class="wr-mob"><div class="wr-mo"><span class="wr-mo-m">${x.m}월</span><span>${x.n ? `<b>${x.mine}</b> / ${x.n}번` : '<span class="wr-dim">일정 없음</span>'}</span><span>${x.votes ? x.votes + '표' : '<span class="wr-dim">—</span>'}</span></div>${chips ? `<div class="wr-mo-ev">${chips}</div>` : ''}</div>`; }).join('')}
-      <div class="hint" style="margin:10px 0 0">참석은 내가 나온 횟수 / 그 달 전체 일정 수예요. 밝게 표시된 이벤트는 내가 참석한 일정이에요.</div>
     </div>`;
     if (me.votes || me.wins.length) meHtml += `
-    <div class="section-title">동료들이 보낸 표</div>
+    <div class="section-title" id="wrS-mvote">동료들이 보낸 표</div>
     <div class="card">
       <div class="wr-grid three">
         <div class="wr-stat"><b>${me.votesBy.mvp}</b><span>이달의 선수</span></div>
@@ -258,12 +260,12 @@ async function renderWrap(){
       ${me.wins.length ? `<div class="wr-line">수상 <b>${me.wins.map(esc).join(' · ')}</b></div>` : ''}
     </div>`;
     meHtml += `
-    <div class="section-title">공유하기</div>
+    <div class="section-title" id="wrS-mshare">공유하기${wrapQ('mshare')}</div>
+    <div class="wr-tip hidden" id="wrTip-mshare">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요. 내 기록만 들어가요.</div>
     <div class="card">
       <div class="wr-share one">
         <div class="wr-share-i"><div class="wr-thumb" id="wrThumbMe"><span>만드는 중…</span></div><button type="button" class="btn sm" onclick="wrapShare('me')">나의 ${WRAP_YEAR} 공유</button></div>
       </div>
-      <div class="hint" style="margin:10px 0 0">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요. 내 기록만 들어가요.</div>
     </div>`;
   }
   let allHtml = '';
@@ -288,11 +290,11 @@ async function renderWrap(){
     <div class="card">
       ${d.firsts.map(t => `<div class="wr-tl"><span class="wr-tl-m">${t.m}월</span><div class="wr-tl-b">${t.items.map(i => `<div class="wr-tl-i"><b>${esc(i.text)}</b>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</div>`).join('')}</div></div>`).join('')}
     </div>` : ''}
-    <div class="section-title" id="wrS-att">출석</div>
+    <div class="section-title" id="wrS-att">출석${wrapQ('att')}</div>
+    <div class="wr-tip hidden" id="wrTip-att">출석률은 랭킹 탭과 같은 기준이에요(휴면한 달 제외 · ${d.rateMin}번 이상 집계된 회원).</div>
     <div class="card">
       <div class="wr-sec">출석률 TOP 5</div>
       ${d.topRate.map(x => `<div class="wr-row"><span class="wr-rk">${x.rank}</span><span class="wr-nm">${esc(x.name)}</span><span class="wr-v"><b style="color:var(--text)">${x.rate}%</b> · ${x.a}/${x.c}</span></div>`).join('')}
-      <div class="hint" style="margin:10px 0 0">출석률은 랭킹 탭과 같은 기준이에요(휴면한 달 제외 · ${d.rateMin}번 이상 집계된 회원).</div>
     </div>`;
   if (d.timeline.length) allHtml += `
     <div class="section-title" id="wrS-events">월별 이벤트</div>
@@ -300,13 +302,13 @@ async function renderWrap(){
       ${d.timeline.map(t => `<div class="wr-tl"><span class="wr-tl-m">${t.m}월</span><div class="wr-tl-b">${t.items.map(i => `<div class="wr-tl-i"><b>${esc(i.text)}</b>${i.day ? `<em>${i.day}</em>` : ''}${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</div>`).join('')}</div></div>`).join('')}
     </div>`;
   if (d.awards.length) allHtml += `
-    <div class="section-title" id="wrS-awards">이달의 선수들</div>
+    <div class="section-title" id="wrS-awards">이달의 선수들${wrapQ('awards')}</div>
+    <div class="wr-tip hidden" id="wrTip-awards">투표는 ${d.awards[0].m}월부터 시작했어요.</div>
     <div class="card">
       <div class="wr-aw wr-aw-h"><span></span><span>이달의 선수</span><span>성장</span><span>감사</span></div>
       ${d.awards.map(a => `<div class="wr-aw"><span class="wr-aw-m">${a.m}월</span><span>${names(a.mvp)}</span><span>${names(a.growth)}</span><span>${names(a.thanks)}</span></div>`).join('')}
       <div class="wr-sec" style="margin-top:14px">올해 가장 많은 표를 받은 멤버</div>
       ${[['mvp','이달의 선수'],['growth','성장'],['thanks','감사']].filter(([c]) => (d.yearTop[c] || []).length).map(([c, label]) => `<div class="wr-row"><span class="wr-lb">${label}</span><span class="wr-nm">${d.yearTop[c].map(esc).join(' · ')}</span></div>`).join('')}
-      <div class="hint" style="margin:10px 0 0">투표는 ${d.awards[0].m}월부터 시작했어요.</div>
     </div>`;
   if (d.lgRows.length || d.friendlies.length) {
     const resText = r => r.score ? `BLACK ${r.score.b} : ${r.score.w} WHITE` : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : String(r.result).toLowerCase() === 'draw' ? '무승부' : '<span class="wr-dim">결과 기록 없음</span>');
@@ -321,12 +323,12 @@ async function renderWrap(){
     <div class="section-title" id="wrS-new">올해 합류한 멤버 ${d.newbies.length}명</div>
     <div class="card"><div class="wr-chips">${d.newbies.map(x => `<span class="wr-chip">${esc(x.name)}<small>${x.m}월</small></span>`).join('')}</div></div>`;
   allHtml += `
-    <div class="section-title" id="wrS-share">공유하기</div>
+    <div class="section-title" id="wrS-share">공유하기${wrapQ('share')}</div>
+    <div class="wr-tip hidden" id="wrTip-share">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요. 회원 이름 없이 숫자만 들어가요.</div>
     <div class="card">
       <div class="wr-share one">
         <div class="wr-share-i"><div class="wr-thumb" id="wrThumbClub"><span>만드는 중…</span></div><button type="button" class="btn sm" onclick="wrapShare('club')">싸커피 ${WRAP_YEAR} 공유</button></div>
       </div>
-      <div class="hint" style="margin:10px 0 0">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요. 회원 이름 없이 숫자만 들어가요.</div>
     </div>`;
   let rpHtml = '';
   if (_wrapTab === 'rp') { try { await wrapRpLoad(); } catch(e){ _wrapRp = null; } rpHtml = wrapRpHtml(); }
@@ -334,6 +336,9 @@ async function renderWrap(){
   wrapStickWatch();
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
 }
+// 설명은 화면에 늘어놓지 않고 '?' 동그라미를 눌렀을 때만 편다(2026-12-13 총괄)
+function wrapQ(k){ return `<button type="button" class="wr-q" aria-label="설명 보기" aria-expanded="false" onclick="wrapTip(this,'${k}')">?</button>`; }
+function wrapTip(btn, k){ const t = document.getElementById('wrTip-' + k); if (!t) return; const open = t.classList.toggle('hidden') === false; btn.classList.toggle('on', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
 // 탭이 화면 위에 붙었을 때만 탭 위(상태바 영역)를 가린다 — 항상 가리면 페이지 맨 위에서 '싸커피 결산' 제목이 덮인다(2026-12-13 발견)
 let _wrapStickOn = false, _wrapSpyHold = 0, _wrapSpyRaf = 0;
 function wrapStickWatch(){
@@ -343,7 +348,7 @@ function wrapStickWatch(){
   if (!_wrapStickOn) { _wrapStickOn = true; window.addEventListener('scroll', f, { passive: true }); }
   f();
 }
-// 전체 결산: 스크롤 위치에 맞춰 섹션 칩 선택 표시를 옮긴다(칩을 눌러 이동하는 동안에는 누른 칩을 유지)
+// 나의 결산 · 전체 결산: 스크롤 위치에 맞춰 섹션 칩 선택 표시를 옮긴다(칩을 눌러 이동하는 동안에는 누른 칩을 유지)
 function wrapSpy(){
   const btns = [...document.querySelectorAll('.wr-sec-btn')]; if (!btns.length || Date.now() < _wrapSpyHold) return;
   const tabs = document.querySelector('.wr-tabs'); if (!tabs || !tabs.offsetParent) return;
@@ -396,7 +401,8 @@ function wrapRpListHtml(){
 }
 function wrapRpHtml(){
   return `
-    <div class="section-title">싸커피에게 한마디</div>
+    <div class="section-title">싸커피에게 한마디${wrapQ('rp')}</div>
+    <div class="wr-tip hidden" id="wrTip-rp">한 사람이 ${WRAP_RP_LIMIT}개까지 남길 수 있어요. 남긴 글은 회원 모두가 볼 수 있고, 익명을 고르면 누가 썼는지 저장하지 않아요.</div>
     <div class="card">
       <div class="wr-rp-lead">${WRAP_YEAR}년을 함께한 싸커피에게 한마디 남겨 주세요.</div>
       ${getMe() != null ? `<textarea id="wrRpText" class="wr-rp-ta" rows="3" maxlength="${WRAP_RP_MAX}" placeholder="고마웠던 일, 기억에 남는 순간, 내년에 바라는 것" oninput="wrapRpCount()"></textarea>
@@ -404,8 +410,7 @@ function wrapRpHtml(){
         <label class="wr-rp-an"><input type="checkbox" id="wrRpAnon"> 익명으로 남기기</label>
         <span class="wr-rp-c" id="wrRpCnt">0/${WRAP_RP_MAX}</span>
         <button type="button" class="btn sm" id="wrRpBtn" onclick="wrapRpSend()">남기기</button>
-      </div>
-      <div class="hint" style="margin:10px 0 0">한 사람이 ${WRAP_RP_LIMIT}개까지 남길 수 있어요. 남긴 글은 회원 모두가 볼 수 있고, 익명을 고르면 누가 썼는지 저장하지 않아요.</div>` : `<div class="hint" style="margin:0">로그인하면 글을 남길 수 있어요.</div>`}
+      </div>` : `<div class="hint" style="margin:0">로그인하면 글을 남길 수 있어요.</div>`}
     </div>
     <div class="section-title" id="wrRpTitle">${wrapRpTitle()}</div>
     <div id="wrRpList">${wrapRpListHtml()}</div>`;

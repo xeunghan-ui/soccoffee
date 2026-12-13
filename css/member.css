@@ -1113,6 +1113,12 @@
   .wr-rp-by b { font-weight: 800; color: var(--gold); }
   .wr-rp-n.anon .wr-rp-by b { color: var(--muted); }
   .wr-rp-x { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font-family: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+  /* 결산 · 설명은 '?' 를 눌렀을 때만 */
+  .wr-q { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; margin-left: 7px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; color: var(--muted); font-family: 'Pretendard', sans-serif; font-size: 11.5px; font-weight: 800; line-height: 1; letter-spacing: 0; vertical-align: 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .wr-q::after { content: ""; position: absolute; inset: -11px; }
+  .wr-q.on { border-color: var(--gold); color: var(--gold); }
+  .wr-tip { margin: -2px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--deep); font-size: 12px; font-weight: 500; line-height: 1.6; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .wr-tip.in { margin: 12px 0 0; }
   .wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .wr-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); font-size: 13px; font-weight: 700; color: var(--text); }
   .wr-chip small { font-size: 10.5px; font-weight: 500; color: var(--muted); }

@@ -80,6 +80,9 @@ async function wrapLoad(){
     const mine = sess.filter(s => (s.attendees || []).includes(meId));
     me.monthly = months.map(x => { const mm = String(x.m).padStart(2, '0'); return { m: x.m, n: x.n, mine: mine.filter(s => s.date.slice(5,7) === mm).length, dorm: dm.includes(WRAP_YEAR + '-' + mm) }; });
     me.first = mine[0] ? mine[0].date : null;
+    me.monthly.forEach(x => { const mk = WRAP_YEAR + '-' + String(x.m).padStart(2, '0');   // 월별 기록 표용 — 받은 표·수상
+      x.votes = votes.filter(v => v.candidate_id === meId && v.month === mk).length;
+      const aw = awards.find(a => a.month === mk); x.wins = aw ? [['mvp', '이달의 선수'], ['growth', '성장'], ['thanks', '감사']].filter(([c]) => aw[c].includes(meId)).map(([, l]) => l) : []; });
     const co = {}; mine.forEach(s => att(s).forEach(id => { if (id !== meId) co[id] = (co[id] || 0) + 1; }));
     me.buddies = Object.entries(co).sort((x, y) => y[1] - x[1] || byId[x[0]].name.localeCompare(byId[y[0]].name, 'ko')).slice(0, 3).map(([id, v]) => ({ name: byId[id].name, v }));
     me.votesBy = { mvp: 0, growth: 0, thanks: 0 }; votes.forEach(v => { if (v.candidate_id === meId && me.votesBy[v.category] != null) me.votesBy[v.category]++; });
@@ -189,6 +192,14 @@ async function renderWrap(){
       ${BADGE_DEFS.filter(([k]) => me.badges[k] && me.badges[k].got).map(([, nm, desc]) => `<div class="wr-row"><span class="wr-lb">${esc(nm)}</span><span class="wr-nm" style="font-weight:500;font-size:13px">${esc(desc)}</span></div>`).join('')}
     </div>`;
     }
+    if (me.count || me.total) meHtml += `
+    <div class="section-title">월별 기록</div>
+    <div class="card">
+      <div class="wr-mo wr-mo-h"><span>월</span><span>참석</span><span>받은 표</span><span>비고</span></div>
+      ${me.monthly.map(x => { const note = [x.dorm ? '휴면' : '', ...x.wins].filter(Boolean).join(' · ');
+        return `<div class="wr-mo${x.n ? '' : ' off'}"><span class="wr-mo-m">${x.m}월</span><span>${x.n ? `<b>${x.mine}</b> / ${x.n}번` : '<span class="wr-dim">일정 없음</span>'}</span><span>${x.votes ? x.votes + '표' : '<span class="wr-dim">—</span>'}</span><span class="${x.wins.length ? 'wr-mo-w' : 'wr-dim'}">${note ? esc(note) : '—'}</span></div>`; }).join('')}
+      <div class="hint" style="margin:10px 0 0">참석은 내가 나온 횟수 / 그 달 전체 일정 수예요.</div>
+    </div>`;
     if (me.votes || me.wins.length) meHtml += `
     <div class="section-title">동료들이 보낸 표</div>
     <div class="card">
@@ -347,20 +358,22 @@ function wrapDraw(kind, d, logo, bg, badges){
   if (logo) { const lh = 96, lw = logo.width / logo.height * lh; c.drawImage(logo, W - M - lw, 76, lw, lh); }   // 로고는 오른쪽 위, 영문 클럽명은 넣지 않는다
 
   if (kind === 'club') {
+    // 개인 카드와 같은 글씨 크기·배치(2026-12-13 총괄: 전체 카드 글씨가 너무 크다) — 제목 줄 → 지표 9개 → 월별 평균 참석
     text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
-    text(WRAP_YEAR, M - 2, 318, `124px ${DISP}`, GOLD);   // 2026-12-13: 210px는 부담스럽다는 의견 → 줄임
-    text('숫자로 본 싸커피', M + 4, 382, `800 44px ${BODY}`, CREAM);
-    // 숫자 9개 — 3열 3행, 선으로만 나눈다. 첫 줄은 전체 일정 = 풋살 + 모임·행사
-    const cells = [[d.nSess, '번', '전체 일정'], [d.nFutsal, '번', '풋살'], [d.nSess - d.nFutsal, '번', '모임 · 행사'],
-      [d.totalAtt.toLocaleString(), '명', '누적 참석'], [d.avg, '명', '평균 참석'], [d.maxS ? d.maxS.n : '-', d.maxS ? '명' : '', '최다 참석'],
-      [d.uniq, '명', '함께한 멤버'], [d.newbies.length, '명', '새 멤버'], [d.guests, '명', '게스트']];
-    const gx = M, gw = (W - M * 2) / 3, gy = 434, gh = 164;
-    for (let r = 0; r <= 3; r++) line(M, gy + gh * r, W - M, gy + gh * r);
-    cells.forEach(([n, u, l], i) => { const cx = gx + (i % 3) * gw + gw / 2, cy = gy + Math.floor(i / 3) * gh;
-      if (i % 3) line(gx + (i % 3) * gw, cy + 22, gx + (i % 3) * gw, cy + gh - 22);
-      num(n, u, cx, cy + 100, 76, CREAM, 'center'); text(l, cx, cy + 138, `600 26px ${BODY}`, MUTED, 'center'); });
-    text('월별 평균 참석', M + 4, 978, `700 25px ${BODY}`, MUTED);
-    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1022, W - M * 2, 156, true);
+    let y = 300;
+    const yw = width(WRAP_YEAR, `108px ${DISP}`);
+    text(WRAP_YEAR, M, y, `108px ${DISP}`, CREAM);
+    text('숫자로 본 싸커피', M + yw + 34, y - 22, `800 52px ${BODY}`, CREAM);
+    y += 44; line(M, y, W - M, y); y += 10;
+    const cells = [[d.nSess + '번', '전체 일정'], [d.nFutsal + '번', '풋살'], [(d.nSess - d.nFutsal) + '번', '모임 · 행사'],
+      [d.totalAtt.toLocaleString() + '명', '누적 참석'], [d.avg + '명', '평균 참석'], [d.maxS ? d.maxS.n + '명' : '—', '최다 참석'],
+      [d.uniq + '명', '함께한 멤버'], [d.newbies.length + '명', '새 멤버'], [d.guests + '명', '게스트']];
+    const rh = 160, gw = (W - M * 2) / 3;
+    cells.forEach(([v, l], i) => { const cx = M + (i % 3) * gw + gw / 2, cy = y + Math.floor(i / 3) * rh;
+      text(v, cx, cy + 78, `800 50px ${BODY}`, CREAM, 'center'); text(l, cx, cy + 124, `500 28px ${BODY}`, MUTED, 'center'); });
+    y += rh * 3 + 6; line(M, y, W - M, y);
+    text('월별 평균 참석', M, y + 46, `700 26px ${BODY}`, MUTED);
+    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, y + 96, W - M * 2, 170, true);
   } else {
     const me = d.me, pf = me.profile || {};
     // 홈 '내 프로필' 카드의 글씨 비율(화면 1px ≈ 이미지 2.7px)로, 데이터 중심: 등번호·이름·포지션 → 지표 9개 → 월별 참석 → 뱃지

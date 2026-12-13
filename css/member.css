@@ -1076,6 +1076,11 @@
   .wr-aw { display: grid; grid-template-columns: 38px 1fr 1fr 1fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text); font-weight: 700; align-items: baseline; }
   .wr-aw-h { font-size: 11px; color: var(--muted); font-weight: 700; padding-top: 0; }
   .wr-aw-m { font-size: 12px; color: var(--gold); font-weight: 800; }
+  .wr-mo { display: grid; grid-template-columns: 40px 1fr .8fr 1.3fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); align-items: baseline; }
+  .wr-mo b { color: var(--text); font-weight: 800; }
+  .wr-mo-h { font-size: 11px; font-weight: 700; padding-top: 0; }
+  .wr-mo-m { font-size: 12px; font-weight: 800; color: var(--gold); }
+  .wr-mo-w { color: var(--text); font-weight: 700; }
   .wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .wr-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); font-size: 13px; font-weight: 700; color: var(--text); }
   .wr-chip small { font-size: 10.5px; font-weight: 500; color: var(--muted); }

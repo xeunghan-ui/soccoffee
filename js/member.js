@@ -2346,7 +2346,7 @@ async function renderMore() {
   const admin = isAdmin();
   const memberItems = [
     ['faq', '이용 가이드 / FAQ', '자주 묻는 질문 · 이용 방법'],
-    ['wrap', '2026 결산', '올해 기록 · 공유 이미지'],
+    ['wrap', '2026 결산', '올해 기록 · 롤링 페이퍼'],
   ];
   // 운영진 메뉴 = 옛 운영진 탭의 내부 기능들을 개별 항목으로(공지·세션·회비·투표·설정 + 팀빌더)
   const adminItems = [

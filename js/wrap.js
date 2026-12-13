@@ -10,6 +10,10 @@ const WRAP_EXTRA_EVENTS = [
   { m: 1, name: '신년회' },   // 2026-12-13 총괄 구두 확인 — 날짜 미상(1월로 가정). 날짜를 알면 date: 'YYYY-MM-DD' 추가
   { m: 12, name: 'K리그 어시스트 기부', sub: '50만 원' },   // 2026-12-13 총괄 확인 — 12월, 기부처 K리그 어시스트
 ];
+// 올해 처음 시작한 것 중 데이터로 알 수 없는 항목 — { m: 월, name, sub? }. (리그·투표·정원제 시작은 기록에서 자동으로 찾는다)
+const WRAP_FIRSTS = [
+  { m: 6, name: '싸커피 앱 오픈', sub: '참석 · 일정 · 투표 · 랭킹을 앱 하나로' },   // 저장소 첫 커밋 2026-06-23, 멤버 앱 2026-06-25
+];
 let _wrapData = null;
 let _wrapTab = 'me';      // 'me' 나의 결산 | 'all' 전체 결산
 let _wrapFiles = {};   // { club: {file,url}, me: {file,url} } — 공유 버튼이 누르는 즉시 공유되도록 미리 만들어 둔다
@@ -17,7 +21,7 @@ let _wrapFiles = {};   // { club: {file,url}, me: {file,url} } — 공유 버튼
 function wrapHomeBanner(){
   const t = new Date(); const d = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
   if (d < WRAP_SHOW_FROM || d > WRAP_SHOW_TO) return '';
-  return `<button type="button" class="wr-banner" onclick="switchTab('wrap')"><span class="wr-banner-y">${WRAP_YEAR}</span><span class="wr-banner-t">싸커피 결산<small>올해 기록 보기 · 공유하기</small></span><span class="wr-banner-a">→</span></button>`;
+  return `<button type="button" class="wr-banner" onclick="switchTab('wrap')"><span class="wr-banner-y">${WRAP_YEAR}</span><span class="wr-banner-t">싸커피 결산<small>올해 기록 · 롤링 페이퍼 · 공유</small></span><span class="wr-banner-a">→</span></button>`;
 }
 
 async function wrapLoad(){
@@ -95,9 +99,12 @@ async function wrapLoad(){
     tlAdd(mt ? mt.date : `${WRAP_YEAR}-${mm}-97`, r.m, `${r.m}월 팀 리그`, [res, ds ? `${att(ds).length}명 참석` : '', r.capText].filter(Boolean).join(' · ')); });
   WRAP_EXTRA_EVENTS.forEach(e => { const ds = e.date ? sess.find(x => x.date === e.date) : null; evRaw.push({ m: e.m, date: e.date || null, name: e.name });
     tlAdd(e.date || `${WRAP_YEAR}-${String(e.m).padStart(2, '0')}-96`, e.m, e.name, [e.sub || '', ds ? `${att(ds).length}명 참석` : ''].filter(Boolean).join(' · ')); });
-  if (awards.length && awards[0].m > 1) tlAdd(`${awards[0].month}-00`, awards[0].m, '이달의 선수 투표 시작');
+  const firstsRaw = WRAP_FIRSTS.map((f, i) => ({ m: f.m, o: i, text: f.name, sub: f.sub || '' }));
+  if (lgRows.length && !Object.keys(league || {}).some(k => k < WRAP_YEAR)) firstsRaw.push({ m: Math.min(...lgRows.map(r => r.m)), o: 10, text: '팀 리그 시작', sub: `BLACK vs WHITE · 올해 ${lgRows.length}번` });
+  if (awards.length && awards[0].m > 1) firstsRaw.push({ m: awards[0].m, o: 20, text: '이달의 선수 투표 시작', sub: `올해 ${awards.length}번 진행` });
   { const capKeys = Object.keys(settings.capacity || {}).sort(); const capM = capKeys.find(k => k.startsWith(WRAP_YEAR));
-    if (capM && !capKeys.some(k => k < WRAP_YEAR) && Number(capM.slice(5)) > 1) tlAdd(`${capM}-00`, Number(capM.slice(5)), '활동 정원제 시작'); }
+    if (capM && !capKeys.some(k => k < WRAP_YEAR) && Number(capM.slice(5)) > 1) firstsRaw.push({ m: Number(capM.slice(5)), o: 30, text: '활동 정원제 시작', sub: '' }); }
+  const firsts = [...new Set(firstsRaw.map(f => f.m))].sort((a, b) => a - b).map(m => ({ m, items: firstsRaw.filter(f => f.m === m).sort((a, b) => a.o - b.o) }));
   [...new Set(newbies.map(x => x.m))].forEach(m => { const who = newbies.filter(x => x.m === m); tlAdd(`${WRAP_YEAR}-${String(m).padStart(2, '0')}-98`, m, `새 멤버 ${who.length}명 합류`, who.map(x => x.name).join(' · ')); });
   const timeline = Object.keys(tl).map(Number).sort((a, b) => a - b).map(m => ({ m, items: tl[m].sort((a, b) => a.date.localeCompare(b.date)).map(i => ({ day: /-\d{2}$/.test(i.date) && Number(i.date.slice(8)) <= 31 && Number(i.date.slice(8)) > 0 ? `${Number(i.date.slice(5,7))}/${Number(i.date.slice(8))}` : '', text: i.text, sub: i.sub })) }));
 
@@ -138,7 +145,7 @@ async function wrapLoad(){
   _wrapData = { nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
     totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cnt).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
     maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topRate, rateMin,
-    awards, yearTop, lgRows, friendlies, timeline, me, nameOf: id => (byId[id] || {}).name || '' };
+    awards, yearTop, lgRows, friendlies, timeline, firsts, me, nameOf: id => (byId[id] || {}).name || '' };
   return _wrapData;
 }
 
@@ -176,15 +183,16 @@ async function renderWrap(){
       <div class="wr-title">싸커피 결산</div>
     </div>`;
   // 탭: 전체 결산 / 나의 결산 (로그인한 회원에게 기록이 있을 때만 '나의 결산')
-  if (!me) _wrapTab = 'all';
-  const showAll = !(me && _wrapTab === 'me');
-  const secs = [['num', '숫자'], ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
+  if (!me && _wrapTab === 'me') _wrapTab = 'all';
+  const showAll = _wrapTab === 'all';
+  const secs = [['num', '숫자'], d.firsts.length ? ['first', '시작'] : null, ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
   html += `
     <div class="wr-tabs">
-      ${me ? `<div class="more-tabs" style="margin:0">
-        <button type="button" class="more-tab ${_wrapTab === 'me' ? 'on' : ''}" onclick="wrapSetTab('me')">나의 결산</button>
+      <div class="more-tabs" style="margin:0">
+        ${me ? `<button type="button" class="more-tab ${_wrapTab === 'me' ? 'on' : ''}" onclick="wrapSetTab('me')">나의 결산</button>` : ''}
         <button type="button" class="more-tab ${_wrapTab === 'all' ? 'on' : ''}" onclick="wrapSetTab('all')">전체 결산</button>
-      </div>` : ''}
+        <button type="button" class="more-tab ${_wrapTab === 'rp' ? 'on' : ''}" onclick="wrapSetTab('rp')">롤링 페이퍼</button>
+      </div>
       ${showAll ? `<div class="wr-secnav">${secs.map(([k, l]) => `<button type="button" class="wr-sec-btn" data-sec="${k}" onclick="wrapGo('${k}')">${l}</button>`).join('')}</div>` : ''}
     </div>`;
   let meHtml = '';
@@ -276,6 +284,10 @@ async function renderWrap(){
       <div class="wr-chart-t">월별 평균 참석</div>
       <div class="wr-chart">${d.months.map(x => `<div class="wr-bar${x.n ? '' : ' off'}"><i style="height:${x.n ? Math.max(5, Math.round(x.avg / maxAvg * 78)) : 0}px"></i><em>${x.n ? x.avg : ''}</em><span>${x.m}</span></div>`).join('')}</div>
     </div>
+    ${d.firsts.length ? `<div class="section-title" id="wrS-first">올해 처음 시작한 것</div>
+    <div class="card">
+      ${d.firsts.map(t => `<div class="wr-tl"><span class="wr-tl-m">${t.m}월</span><div class="wr-tl-b">${t.items.map(i => `<div class="wr-tl-i"><b>${esc(i.text)}</b>${i.sub ? `<small>${esc(i.sub)}</small>` : ''}</div>`).join('')}</div></div>`).join('')}
+    </div>` : ''}
     <div class="section-title" id="wrS-att">출석</div>
     <div class="card">
       <div class="wr-sec">출석률 TOP 5</div>
@@ -316,8 +328,19 @@ async function renderWrap(){
       </div>
       <div class="hint" style="margin:10px 0 0">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요. 회원 이름 없이 숫자만 들어가요.</div>
     </div>`;
-  el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : allHtml);
+  let rpHtml = '';
+  if (_wrapTab === 'rp') { try { await wrapRpLoad(); } catch(e){ _wrapRp = null; } rpHtml = wrapRpHtml(); }
+  el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : _wrapTab === 'rp' ? rpHtml : allHtml);
+  wrapStickWatch();
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
+}
+// 탭이 화면 위에 붙었을 때만 탭 위(상태바 영역)를 가린다 — 항상 가리면 페이지 맨 위에서 '싸커피 결산' 제목이 덮인다(2026-12-13 발견)
+let _wrapStickOn = false;
+function wrapStickWatch(){
+  const f = () => { const t = document.querySelector('.wr-tabs'); if (!t) return; const top = parseFloat(getComputedStyle(t).top) || 0;
+    t.classList.toggle('stuck', window.scrollY > 0 && t.getBoundingClientRect().top <= top + 0.5); };
+  if (!_wrapStickOn) { _wrapStickOn = true; window.addEventListener('scroll', f, { passive: true }); }
+  f();
 }
 function wrapSetTab(t){
   _wrapTab = t; const y = window.scrollY;
@@ -326,6 +349,83 @@ function wrapSetTab(t){
     const hero = document.querySelector('.wr-hero'); const top = hero ? hero.getBoundingClientRect().bottom + window.scrollY : 0;
     window.scrollTo(0, Math.min(y, Math.max(0, top - 4)));
   } catch(e){} });
+}
+/* ---------- 롤링 페이퍼 — 싸커피 팀 전체에게 한 장 (2026-12-13 총괄 요청) ----------
+   · 회원 모두가 읽는다. 익명을 고르면 작성자를 아예 저장하지 않는다(화면에서만 가리는 게 아님).
+   · 저장: club_settings 에 글 하나당 한 줄(id = rp2026_…) — 여러 명이 동시에 써도 서로 덮어쓰지 않는다.
+   · 지우기: 줄 삭제 권한이 없어서 hidden 표시만 하고 내용은 비운다. 실명 글은 본인, 익명 글은 쓴 기기에서, 총괄은 모든 글. */
+const WRAP_RP_PREFIX = `rp${WRAP_YEAR}_`, WRAP_RP_MAX = 200, WRAP_RP_LIMIT = 5;
+const WRAP_RP_MINE_KEY = `socoffee_rp_mine_${WRAP_YEAR}`;
+let _wrapRp = null, _wrapRpBusy = false, _wrapRpAsk = null;
+function wrapRpMine(){ try { const v = JSON.parse(localStorage.getItem(WRAP_RP_MINE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
+async function wrapRpLoad(){
+  const { data, error } = await sb.from('club_settings').select('id,data').like('id', WRAP_RP_PREFIX + '%');
+  if (error) throw error;
+  _wrapRp = (data || []).filter(r => /^[\w-]+$/.test(r.id)).map(r => Object.assign({}, r.data || {}, { id: r.id }))
+    .filter(x => typeof x.text === 'string' && x.text.trim() && !x.hidden).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  return _wrapRp;
+}
+function wrapRpIsMine(x){ const me = getMe(); return (x.from != null && me != null && x.from === me) || wrapRpMine().includes(x.id); }
+function wrapRpCanDel(x){ return wrapRpIsMine(x) || isAdmin(); }
+function wrapRpTitle(){ return _wrapRp && _wrapRp.length ? `남겨진 한마디 ${_wrapRp.length}개` : '남겨진 한마디'; }
+function wrapRpListHtml(){
+  if (!_wrapRp) return `<div class="card"><div class="empty">롤링 페이퍼를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div></div>`;
+  if (!_wrapRp.length) return `<div class="card"><div class="empty">아직 남겨진 글이 없어요. 첫 한마디를 남겨 주세요.</div></div>`;
+  const byId = {}; PLAYERS.forEach(p => { byId[p.id] = p.name; });
+  return `<div class="wr-rp">${_wrapRp.map(x => { const dt = new Date(x.at); const day = isNaN(dt) ? '' : `${dt.getMonth() + 1}/${dt.getDate()}`;
+    const who = x.from != null ? esc(byId[x.from] || '멤버') : '익명';
+    const del = wrapRpCanDel(x) ? `<button type="button" class="wr-rp-x" onclick="wrapRpDel('${x.id}')">${_wrapRpAsk === x.id ? '한 번 더 누르면 지워져요' : '지우기'}</button>` : '';
+    return `<div class="wr-rp-n${x.from == null ? ' anon' : ''}"><p>${esc(String(x.text).slice(0, WRAP_RP_MAX)).replace(/\n/g, '<br>')}</p><div class="wr-rp-by"><b>${who}</b><span>${day}</span>${del}</div></div>`; }).join('')}</div>`;
+}
+function wrapRpHtml(){
+  return `
+    <div class="section-title">싸커피에게 한마디</div>
+    <div class="card">
+      <div class="wr-rp-lead">${WRAP_YEAR}년을 함께한 싸커피에게 한마디 남겨 주세요.</div>
+      ${getMe() != null ? `<textarea id="wrRpText" class="wr-rp-ta" rows="3" maxlength="${WRAP_RP_MAX}" placeholder="고마웠던 일, 기억에 남는 순간, 내년에 바라는 것" oninput="wrapRpCount()"></textarea>
+      <div class="wr-rp-f">
+        <label class="wr-rp-an"><input type="checkbox" id="wrRpAnon"> 익명으로 남기기</label>
+        <span class="wr-rp-c" id="wrRpCnt">0/${WRAP_RP_MAX}</span>
+        <button type="button" class="btn sm" id="wrRpBtn" onclick="wrapRpSend()">남기기</button>
+      </div>
+      <div class="hint" style="margin:10px 0 0">남긴 글은 회원 모두가 볼 수 있어요. 익명을 고르면 누가 썼는지 저장하지 않아요.</div>` : `<div class="hint" style="margin:0">로그인하면 글을 남길 수 있어요.</div>`}
+    </div>
+    <div class="section-title" id="wrRpTitle">${wrapRpTitle()}</div>
+    <div id="wrRpList">${wrapRpListHtml()}</div>`;
+}
+function wrapRpCount(){ const t = document.getElementById('wrRpText'), c = document.getElementById('wrRpCnt'); if (t && c) c.textContent = `${t.value.length}/${WRAP_RP_MAX}`; }
+function wrapRpRefresh(){ const l = document.getElementById('wrRpList'), t = document.getElementById('wrRpTitle'); if (l) l.innerHTML = wrapRpListHtml(); if (t) t.textContent = wrapRpTitle(); }
+async function wrapRpSend(){
+  if (_wrapRpBusy) return; const me = getMe(); if (me == null) return;
+  const ta = document.getElementById('wrRpText'), an = document.getElementById('wrRpAnon'); if (!ta) return;
+  const text = ta.value.trim().replace(/\n{3,}/g, '\n\n').slice(0, WRAP_RP_MAX);
+  if (!text) { toast('한마디를 적어 주세요'); return; }
+  if ((_wrapRp || []).filter(wrapRpIsMine).length >= WRAP_RP_LIMIT) { toast(`한 사람이 ${WRAP_RP_LIMIT}개까지 남길 수 있어요`); return; }
+  const anon = !!(an && an.checked);
+  _wrapRpBusy = true; const btn = document.getElementById('wrRpBtn'); if (btn) { btn.disabled = true; btn.textContent = '남기는 중…'; }
+  try {
+    const id = WRAP_RP_PREFIX + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    const now = new Date().toISOString();
+    const data = anon ? { text, at: now } : { text, at: now, from: me };   // 익명은 작성자를 저장하지 않는다
+    const { error } = await sb.from('club_settings').insert({ id, data, updated_at: now });
+    if (error) throw error;
+    if (anon) { try { localStorage.setItem(WRAP_RP_MINE_KEY, JSON.stringify(wrapRpMine().concat(id).slice(-30))); } catch(e){} }
+    ta.value = ''; if (an) an.checked = false; wrapRpCount();
+    try { await wrapRpLoad(); } catch(e){ _wrapRp = [Object.assign({ id }, data)].concat(_wrapRp || []); }
+    wrapRpRefresh(); toast('롤링 페이퍼에 남겼어요');
+  } catch(e){ toast('남기지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
+  _wrapRpBusy = false; if (btn) { btn.disabled = false; btn.textContent = '남기기'; }
+}
+// 지우기 — 확인 창 대신 같은 버튼을 한 번 더 누르게 한다(4초 안에)
+async function wrapRpDel(id){
+  const x = (_wrapRp || []).find(v => v.id === id); if (!x || !wrapRpCanDel(x)) return;
+  if (_wrapRpAsk !== id) { _wrapRpAsk = id; wrapRpRefresh(); setTimeout(() => { if (_wrapRpAsk === id) { _wrapRpAsk = null; wrapRpRefresh(); } }, 4000); return; }
+  _wrapRpAsk = null;
+  try {
+    const { error } = await sb.from('club_settings').update({ data: { hidden: true, at: x.at || null }, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw error;
+    _wrapRp = _wrapRp.filter(v => v.id !== id); wrapRpRefresh(); toast('지웠어요');
+  } catch(e){ wrapRpRefresh(); toast('지우지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
 }
 // 전체 결산 섹션 바로가기 — 위에 붙은 탭 높이만큼 비켜서 스크롤
 function wrapGo(k){

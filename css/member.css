@@ -1038,7 +1038,7 @@
   /* 나의 결산 / 전체 결산 탭 — 스크롤해도 화면 위에 붙어 있게 (2026-12-12 총괄) */
   .wr-tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 60; margin: 0 -16px 12px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
   /* 고정된 탭 위(상태바 영역)로 스크롤되는 본문이 비쳐 보이지 않게 같은 배경으로 덮는다 (2026-12-13 실기기 캡처) */
-  .wr-tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(env(safe-area-inset-top, 0px) + 40px); background: var(--bg); }
+  .wr-tabs.stuck::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(env(safe-area-inset-top, 0px) + 40px); background: var(--bg); }
   .wr-secnav { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .wr-secnav::-webkit-scrollbar { display: none; }
   .wr-sec-btn { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--deep); color: var(--muted); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -1096,6 +1096,23 @@
   .wr-tl-i b { font-weight: 700; }
   .wr-tl-i em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
   .wr-tl-i small { display: block; font-size: 12px; line-height: 17px; font-weight: 500; color: var(--muted); margin-top: 1px; }
+  /* 결산 · 롤링 페이퍼 */
+  .wr-rp-lead { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+  .wr-rp-ta { display: block; width: 100%; box-sizing: border-box; min-height: 88px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--deep); color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
+  .wr-rp-ta::placeholder { color: var(--muted); opacity: .7; }
+  .wr-rp-f { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .wr-rp-an { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+  .wr-rp-an input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
+  .wr-rp-c { margin-left: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wr-rp-f .btn { flex: 0 0 auto; width: auto; padding: 9px 18px; }
+  .wr-rp { columns: 2; column-gap: 10px; }
+  .wr-rp-n { break-inside: avoid; margin: 0 0 10px; padding: 12px 12px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--deep); }
+  .wr-rp-n:nth-child(3n+1) { background: rgba(221,214,182,.08); border-color: var(--gold-dim); }
+  .wr-rp-n p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+  .wr-rp-by { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; margin-top: 9px; font-size: 11.5px; color: var(--muted); }
+  .wr-rp-by b { font-weight: 800; color: var(--gold); }
+  .wr-rp-n.anon .wr-rp-by b { color: var(--muted); }
+  .wr-rp-x { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font-family: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
   .wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .wr-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); font-size: 13px; font-weight: 700; color: var(--text); }
   .wr-chip small { font-size: 10.5px; font-weight: 500; color: var(--muted); }

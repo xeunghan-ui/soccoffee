@@ -343,30 +343,29 @@ function wrapDraw(kind, d, logo, bg, badges){
       text(it.label, bx + ww / 2, y + h + 38, `600 24px ${BODY}`, MUTED, 'center'); });
   };
   // 머리
-  if (logo) { const lh = 88, lw = logo.width / logo.height * lh; c.drawImage(logo, M, 78, lw, lh); }
-  text('SOCCOFFEE FC', W - M, 122, `42px ${DISP}`, GOLD, 'right');
+  if (logo) { const lh = 96, lw = logo.width / logo.height * lh; c.drawImage(logo, W - M - lw, 76, lw, lh); }   // 로고는 오른쪽 위, 영문 클럽명은 넣지 않는다
 
   if (kind === 'club') {
-    text(`${WRAP_YEAR} 결산`, M + 4, 286, `800 34px ${BODY}`, MINT);
-    text(WRAP_YEAR, M - 4, 492, `210px ${DISP}`, GOLD);
-    text('함께 뛴 한 해', M + 4, 556, `800 50px ${BODY}`, CREAM);
+    text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
+    text(WRAP_YEAR, M - 4, 404, `210px ${DISP}`, GOLD);
+    text('함께 뛴 한 해', M + 4, 470, `800 50px ${BODY}`, CREAM);
     // 숫자 9개 — 3열 3행, 선으로만 나눈다. 첫 줄은 전체 일정 = 풋살 + 모임·행사
     const cells = [[d.nSess, '번', '전체 일정'], [d.nFutsal, '번', '풋살'], [d.nSess - d.nFutsal, '번', '모임 · 행사'],
       [d.totalAtt.toLocaleString(), '명', '누적 참석'], [d.avg, '명', '평균 참석'], [d.maxS ? d.maxS.n : '-', d.maxS ? '명' : '', '최다 참석'],
       [d.uniq, '명', '함께한 멤버'], [d.newbies.length, '명', '새 멤버'], [d.guests, '명', '게스트']];
-    const gx = M, gw = (W - M * 2) / 3, gy = 600, gh = 132;
+    const gx = M, gw = (W - M * 2) / 3, gy = 520, gh = 146;
     for (let r = 0; r <= 3; r++) line(M, gy + gh * r, W - M, gy + gh * r);
     cells.forEach(([n, u, l], i) => { const cx = gx + (i % 3) * gw + gw / 2, cy = gy + Math.floor(i / 3) * gh;
       if (i % 3) line(gx + (i % 3) * gw, cy + 22, gx + (i % 3) * gw, cy + gh - 22);
-      num(n, u, cx, cy + 82, 70, CREAM, 'center'); text(l, cx, cy + 116, `600 24px ${BODY}`, MUTED, 'center'); });
-    text('월별 평균 참석', M + 4, 1044, `700 24px ${BODY}`, MUTED);
-    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1082, W - M * 2, 108, true);
+      num(n, u, cx, cy + 90, 72, CREAM, 'center'); text(l, cx, cy + 126, `600 25px ${BODY}`, MUTED, 'center'); });
+    text('월별 평균 참석', M + 4, 1012, `700 25px ${BODY}`, MUTED);
+    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1056, W - M * 2, 128, true);
   } else {
     const me = d.me, pf = me.profile || {};
     // 홈 '내 프로필' 카드의 글씨 비율(화면 1px ≈ 이미지 2.7px)로, 데이터 중심: 등번호·이름·포지션 → 지표 9개 → 월별 참석 → 뱃지
-    text(`나의 ${WRAP_YEAR}`, M + 4, 262, `800 34px ${BODY}`, MINT);
+    text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
     // 등번호 · 이름 · 포지션
-    let y = 384;
+    let y = 300;
     const jw = me.jersey != null ? width(me.jersey, `108px ${DISP}`) : 0;
     if (me.jersey != null) text(me.jersey, M, y, `108px ${DISP}`, CREAM);
     const nx = M + jw + (jw ? 34 : 0), nf = `800 52px ${BODY}`;
@@ -379,15 +378,15 @@ function wrapDraw(kind, d, logo, bg, badges){
     const cells = [[me.total + '회', '전체 일정 참여'], [me.futsal + '회', '풋살 참여'], [me.events + '회', '모임 · 행사 참여'],
       [me.rate == null ? '—' : Math.round(me.rate) + '%', '출석률'], [me.rank ? me.rank + '위' : '—', '출석률 순위'], [me.dormRate == null ? '—' : Math.round(me.dormRate) + '%', '휴면율'],
       [me.win == null ? '—' : me.win + '%', '승률'], [me.votes + '표', '받은 표'], [me.badgeGot == null ? '—' : me.badgeGot + '개', '뱃지']];
-    const rh = 136, gw = (W - M * 2) / 3;
+    const rh = 160, gw = (W - M * 2) / 3;
     cells.forEach(([v, l], i) => { const cx = M + (i % 3) * gw + gw / 2, cy = y + Math.floor(i / 3) * rh;
-      text(v, cx, cy + 64, `800 48px ${BODY}`, CREAM, 'center'); text(l, cx, cy + 108, `500 28px ${BODY}`, MUTED, 'center'); });
+      text(v, cx, cy + 78, `800 50px ${BODY}`, CREAM, 'center'); text(l, cx, cy + 124, `500 28px ${BODY}`, MUTED, 'center'); });
     y += rh * 3 + 6;
     // 월별 참석
     line(M, y, W - M, y);
     text('월별 참석', M, y + 46, `700 26px ${BODY}`, MUTED);
-    bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, y + 84, W - M * 2, 96, false);
-    y += 84 + 96 + 62;
+    bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, y + 88, W - M * 2, 118, false);
+    y += 88 + 118 + 62;
     // 획득한 뱃지
     if (badges && badges.length) { const bs = 62, gap = 12; line(M, y, W - M, y);
       text(`${WRAP_YEAR} 뱃지`, M, y + 56, `800 28px ${BODY}`, CREAM); let bx = W - M - badges.length * bs - (badges.length - 1) * gap;

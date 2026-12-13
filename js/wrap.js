@@ -335,12 +335,29 @@ async function renderWrap(){
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
 }
 // 탭이 화면 위에 붙었을 때만 탭 위(상태바 영역)를 가린다 — 항상 가리면 페이지 맨 위에서 '싸커피 결산' 제목이 덮인다(2026-12-13 발견)
-let _wrapStickOn = false;
+let _wrapStickOn = false, _wrapSpyHold = 0, _wrapSpyRaf = 0;
 function wrapStickWatch(){
   const f = () => { const t = document.querySelector('.wr-tabs'); if (!t) return; const top = parseFloat(getComputedStyle(t).top) || 0;
-    t.classList.toggle('stuck', window.scrollY > 0 && t.getBoundingClientRect().top <= top + 0.5); };
+    t.classList.toggle('stuck', window.scrollY > 0 && t.getBoundingClientRect().top <= top + 0.5);
+    if (!_wrapSpyRaf) _wrapSpyRaf = requestAnimationFrame(() => { _wrapSpyRaf = 0; wrapSpy(); }); };
   if (!_wrapStickOn) { _wrapStickOn = true; window.addEventListener('scroll', f, { passive: true }); }
   f();
+}
+// 전체 결산: 스크롤 위치에 맞춰 섹션 칩 선택 표시를 옮긴다(칩을 눌러 이동하는 동안에는 누른 칩을 유지)
+function wrapSpy(){
+  const btns = [...document.querySelectorAll('.wr-sec-btn')]; if (!btns.length || Date.now() < _wrapSpyHold) return;
+  const tabs = document.querySelector('.wr-tabs'); if (!tabs || !tabs.offsetParent) return;
+  const line = tabs.getBoundingClientRect().bottom + 24;
+  let cur = btns[0].dataset.sec;
+  btns.forEach(b => { const t = document.getElementById('wrS-' + b.dataset.sec); if (t && t.getBoundingClientRect().top <= line) cur = b.dataset.sec; });
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = btns[btns.length - 1].dataset.sec;   // 맨 아래면 마지막 섹션
+  wrapSecOn(cur);
+}
+function wrapSecOn(k){
+  const nav = document.querySelector('.wr-secnav'); let hit = null;
+  document.querySelectorAll('.wr-sec-btn').forEach(b => { const on = b.dataset.sec === k; if (on && !b.classList.contains('on')) hit = b; b.classList.toggle('on', on); });
+  if (hit && nav) { const l = hit.offsetLeft - nav.offsetLeft, r = l + hit.offsetWidth;   // 선택된 칩이 가로 목록 밖이면 보이게(페이지 세로 스크롤은 건드리지 않음)
+    if (l < nav.scrollLeft + 8) nav.scrollLeft = Math.max(0, l - 16); else if (r > nav.scrollLeft + nav.clientWidth - 8) nav.scrollLeft = r - nav.clientWidth + 16; }
 }
 function wrapSetTab(t){
   _wrapTab = t; const y = window.scrollY;
@@ -433,8 +450,9 @@ function wrapGo(k){
   const tabs = document.querySelector('.wr-tabs'); const off = tabs ? tabs.getBoundingClientRect().height : 0;
   let safe = 0; try { const p = document.createElement('div'); p.style.cssText = 'position:fixed;top:0;left:-9999px;height:env(safe-area-inset-top)'; document.body.appendChild(p); safe = p.getBoundingClientRect().height; p.remove(); } catch(e){}
   const y = t.getBoundingClientRect().top + window.scrollY - off - safe - 10;
+  _wrapSpyHold = Date.now() + 900; setTimeout(wrapSpy, 950);   // 부드럽게 이동하는 동안 지나치는 섹션으로 표시가 튀지 않게
   try { window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } catch(e){ window.scrollTo(0, Math.max(0, y)); }
-  document.querySelectorAll('.wr-sec-btn').forEach(b => b.classList.toggle('on', b.dataset.sec === k));
+  wrapSecOn(k);
 }
 function wrapFillThumbs(){
   [['club', 'wrThumbClub'], ['me', 'wrThumbMe']].forEach(([k, id]) => { const th = document.getElementById(id); if (th && _wrapFiles[k]) th.innerHTML = `<img src="${_wrapFiles[k].url}" alt="공유 이미지 미리보기">`; });

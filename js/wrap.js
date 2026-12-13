@@ -5,9 +5,10 @@
 const WRAP_YEAR = '2026';
 const WRAP_CUT = '2026-12-11';
 const WRAP_SHOW_FROM = '2026-12-01', WRAP_SHOW_TO = '2027-01-31';   // 홈 배너 노출 기간
-// 팀빌더·앱 기록에 없는 행사는 여기에 직접 적는다 — { m: 월, name: '이름', date?: 'YYYY-MM-DD' }. date 가 있고 그날 세션 기록이 있으면 참석 여부도 표시된다.
+// 팀빌더·앱 기록에 없는 행사는 여기에 직접 적는다 — { m: 월, name: '이름', date?: 'YYYY-MM-DD', sub?: '덧붙일 설명' }. date 가 있고 그날 세션 기록이 있으면 참석 여부도 표시된다.
 const WRAP_EXTRA_EVENTS = [
   { m: 1, name: '신년회' },   // 2026-12-13 총괄 구두 확인 — 날짜 미상(1월로 가정). 날짜를 알면 date: 'YYYY-MM-DD' 추가
+  { m: 12, name: 'K리그 어시스트 기부', sub: '50만 원' },   // 2026-12-13 총괄 확인 — 12월, 기부처 K리그 어시스트
 ];
 let _wrapData = null;
 let _wrapTab = 'me';      // 'me' 나의 결산 | 'all' 전체 결산
@@ -93,7 +94,7 @@ async function wrapLoad(){
     evRaw.push({ m: r.m, date: mt ? mt.date : null, name: `${r.m}월 리그`, lm: `${WRAP_YEAR}-${mm}` });
     tlAdd(mt ? mt.date : `${WRAP_YEAR}-${mm}-97`, r.m, `${r.m}월 팀 리그`, [res, ds ? `${att(ds).length}명 참석` : '', r.capText].filter(Boolean).join(' · ')); });
   WRAP_EXTRA_EVENTS.forEach(e => { const ds = e.date ? sess.find(x => x.date === e.date) : null; evRaw.push({ m: e.m, date: e.date || null, name: e.name });
-    tlAdd(e.date || `${WRAP_YEAR}-${String(e.m).padStart(2, '0')}-96`, e.m, e.name, ds ? `${att(ds).length}명 참석` : ''); });
+    tlAdd(e.date || `${WRAP_YEAR}-${String(e.m).padStart(2, '0')}-96`, e.m, e.name, [e.sub || '', ds ? `${att(ds).length}명 참석` : ''].filter(Boolean).join(' · ')); });
   if (awards.length && awards[0].m > 1) tlAdd(`${awards[0].month}-00`, awards[0].m, '이달의 선수 투표 시작');
   { const capKeys = Object.keys(settings.capacity || {}).sort(); const capM = capKeys.find(k => k.startsWith(WRAP_YEAR));
     if (capM && !capKeys.some(k => k < WRAP_YEAR) && Number(capM.slice(5)) > 1) tlAdd(`${capM}-00`, Number(capM.slice(5)), '활동 정원제 시작'); }

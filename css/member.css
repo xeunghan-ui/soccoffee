@@ -1087,6 +1087,15 @@
   .wr-ev { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
   .wr-ev.on { color: var(--text); border-color: var(--gold-dim); background: rgba(221,214,182,.08); }
   .wr-ev.win { color: var(--gold); border-color: var(--gold); }
+  /* 전체 결산 · 월별 이벤트 타임라인 */
+  .wr-tl { display: grid; grid-template-columns: 38px 1fr; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .wr-tl:last-child { border-bottom: 0; padding-bottom: 0; }
+  .wr-tl-m { font-size: 12px; font-weight: 800; color: var(--gold); line-height: 20px; }
+  .wr-tl-b { min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+  .wr-tl-i { font-size: 13.5px; line-height: 20px; color: var(--text); }
+  .wr-tl-i b { font-weight: 700; }
+  .wr-tl-i em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .wr-tl-i small { display: block; font-size: 12px; line-height: 17px; font-weight: 500; color: var(--muted); margin-top: 1px; }
   .wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .wr-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); font-size: 13px; font-weight: 700; color: var(--text); }
   .wr-chip small { font-size: 10.5px; font-weight: 500; color: var(--muted); }

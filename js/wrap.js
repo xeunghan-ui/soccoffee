@@ -64,7 +64,12 @@ async function wrapLoad(){
   const matches = (tb.matches || []).filter(x => x.date && x.date.startsWith(WRAP_YEAR) && x.date <= WRAP_CUT);
   const lgRows = Object.keys(league).filter(m => m.startsWith(WRAP_YEAR)).sort().map(m => {
     const d = league[m] || {}; const mt = matches.find(x => x.leagueMonth === m);
-    return { m: Number(m.slice(5)), caps: (d.captains || []).map(id => (byId[id] || {}).name).filter(Boolean), result: (d.match && d.match.result) || null, score: mt ? { b: mt.blackScore, w: mt.whiteScore } : null };
+    const capIn = team => (d.captains || []).filter(id => (d[team] || []).includes(id)).map(id => (byId[id] || {}).name).filter(Boolean);
+    const capB = capIn('black'), capW = capIn('white');
+    // capText: 'BLACK 감독 ○○ · WHITE 감독 ○○' (팀을 못 가리면 '감독 ○○ · ○○')
+    const capAll = (d.captains || []).map(id => (byId[id] || {}).name).filter(Boolean);
+    const capText = (capB.length || capW.length) ? [capB.length ? 'BLACK 감독 ' + capB.join(' · ') : '', capW.length ? 'WHITE 감독 ' + capW.join(' · ') : ''].filter(Boolean).join(' · ') : (capAll.length ? '감독 ' + capAll.join(' · ') : '');
+    return { m: Number(m.slice(5)), date: mt ? mt.date : null, caps: capAll, capText, result: (d.match && d.match.result) || null, score: mt ? { b: mt.blackScore, w: mt.whiteScore } : null };
   });
   const friendlies = matches.filter(x => !x.leagueMonth).map(x => ({ date: x.date, b: x.blackScore, w: x.whiteScore }));
 
@@ -73,11 +78,13 @@ async function wrapLoad(){
   const evName = s => { const note = (s.notes || '').trim(); if (note) return note; const ap = appSess.find(x => x.date === s.date && x.label && x.label !== 'EVENT'); if (ap) return ap.label; return s.type === '축구' ? '싸커피 축구' : (s.type || '모임'); };
   const tl = {}; const tlAdd = (date, m, text, sub) => { (tl[m] = tl[m] || []).push({ date, text, sub: sub || '' }); };
   const scoreText = (b, w) => `BLACK ${b} : ${w} WHITE`;
-  sess.forEach(s => { if ((s.type || '풋살') === '풋살' && !(s.notes || '').trim()) return; const mt = matches.find(x => x.date === s.date && !x.leagueMonth);
+  sess.forEach(s => { if ((s.type || '풋살') === '풋살' && !(s.notes || '').trim()) return; if (matches.some(x => x.leagueMonth && x.date === s.date)) return;   // 리그 매치데이는 아래 리그 줄로
+    const mt = matches.find(x => x.date === s.date && !x.leagueMonth);
     tlAdd(s.date, Number(s.date.slice(5,7)), evName(s), [mt ? scoreText(mt.blackScore, mt.whiteScore) : '', `${att(s).length}명 참석`].filter(Boolean).join(' · ')); });
   lgRows.forEach(r => { const mm = String(r.m).padStart(2, '0'), mt = matches.find(x => x.leagueMonth === `${WRAP_YEAR}-${mm}`);
     const res = r.score ? scoreText(r.score.b, r.score.w) + (r.score.b === r.score.w ? ' 무승부' : '') : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : String(r.result).toLowerCase() === 'draw' ? '무승부' : '');
-    tlAdd(mt ? mt.date : `${WRAP_YEAR}-${mm}-97`, r.m, `${r.m}월 팀 리그`, [res, r.caps.length ? '감독 ' + r.caps.join(' · ') : ''].filter(Boolean).join(' · ')); });
+    const ds = mt ? sess.find(x => x.date === mt.date) : null;
+    tlAdd(mt ? mt.date : `${WRAP_YEAR}-${mm}-97`, r.m, `${r.m}월 팀 리그`, [res, ds ? `${att(ds).length}명 참석` : '', r.capText].filter(Boolean).join(' · ')); });
   if (awards.length && awards[0].m > 1) tlAdd(`${awards[0].month}-00`, awards[0].m, '이달의 선수 투표 시작');
   { const capKeys = Object.keys(settings.capacity || {}).sort(); const capM = capKeys.find(k => k.startsWith(WRAP_YEAR));
     if (capM && !capKeys.some(k => k < WRAP_YEAR) && Number(capM.slice(5)) > 1) tlAdd(`${capM}-00`, Number(capM.slice(5)), '활동 정원제 시작'); }
@@ -279,7 +286,7 @@ async function renderWrap(){
     allHtml += `
     <div class="section-title" id="wrS-league">리그 · 매치</div>
     <div class="card">
-      ${d.lgRows.map(r => `<div class="wr-row"><span class="wr-lb">${r.m}월 리그</span><span class="wr-nm">${resText(r)}${r.caps.length ? `<small>감독 ${r.caps.map(esc).join(' · ')}</small>` : ''}</span></div>`).join('')}
+      ${d.lgRows.map(r => `<div class="wr-row"><span class="wr-lb">${r.m}월 리그</span><span class="wr-nm">${resText(r)}${r.capText ? `<small>${esc(r.capText)}</small>` : ''}</span></div>`).join('')}
       ${d.friendlies.map(x => `<div class="wr-row"><span class="wr-lb">${Number(x.date.slice(5,7))}/${Number(x.date.slice(8,10))} 매치</span><span class="wr-nm">BLACK ${x.b} : ${x.w} WHITE</span></div>`).join('')}
     </div>`;
   }

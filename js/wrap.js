@@ -5,6 +5,10 @@
 const WRAP_YEAR = '2026';
 const WRAP_CUT = '2026-12-11';
 const WRAP_SHOW_FROM = '2026-12-01', WRAP_SHOW_TO = '2027-01-31';   // 홈 배너 노출 기간
+// 팀빌더·앱 기록에 없는 행사는 여기에 직접 적는다 — { m: 월, name: '이름', date?: 'YYYY-MM-DD' }. date 가 있고 그날 세션 기록이 있으면 참석 여부도 표시된다.
+const WRAP_EXTRA_EVENTS = [
+  { m: 1, name: '신년회' },   // 2026-12-13 총괄 구두 확인 — 날짜 미상(1월로 가정). 날짜를 알면 date: 'YYYY-MM-DD' 추가
+];
 let _wrapData = null;
 let _wrapTab = 'me';      // 'me' 나의 결산 | 'all' 전체 결산
 let _wrapFiles = {};   // { club: {file,url}, me: {file,url} } — 공유 버튼이 누르는 즉시 공유되도록 미리 만들어 둔다
@@ -77,14 +81,19 @@ async function wrapLoad(){
   const appSess = settings.sessions || [];
   const evName = s => { const note = (s.notes || '').trim(); if (note) return note; const ap = appSess.find(x => x.date === s.date && x.label && x.label !== 'EVENT'); if (ap) return ap.label; return s.type === '축구' ? '싸커피 축구' : (s.type || '모임'); };
   const tl = {}; const tlAdd = (date, m, text, sub) => { (tl[m] = tl[m] || []).push({ date, text, sub: sub || '' }); };
+  const evRaw = [];   // { m, date, name, lm? } — 행사·리그만(제도 시작·새 멤버 제외)
   const scoreText = (b, w) => `BLACK ${b} : ${w} WHITE`;
   sess.forEach(s => { if ((s.type || '풋살') === '풋살' && !(s.notes || '').trim()) return; if (matches.some(x => x.leagueMonth && x.date === s.date)) return;   // 리그 매치데이는 아래 리그 줄로
     const mt = matches.find(x => x.date === s.date && !x.leagueMonth);
+    evRaw.push({ m: Number(s.date.slice(5,7)), date: s.date, name: evName(s) });
     tlAdd(s.date, Number(s.date.slice(5,7)), evName(s), [mt ? scoreText(mt.blackScore, mt.whiteScore) : '', `${att(s).length}명 참석`].filter(Boolean).join(' · ')); });
   lgRows.forEach(r => { const mm = String(r.m).padStart(2, '0'), mt = matches.find(x => x.leagueMonth === `${WRAP_YEAR}-${mm}`);
     const res = r.score ? scoreText(r.score.b, r.score.w) + (r.score.b === r.score.w ? ' 무승부' : '') : (r.result === 'BLACK' ? 'BLACK 승' : r.result === 'WHITE' ? 'WHITE 승' : String(r.result).toLowerCase() === 'draw' ? '무승부' : '');
     const ds = mt ? sess.find(x => x.date === mt.date) : null;
+    evRaw.push({ m: r.m, date: mt ? mt.date : null, name: `${r.m}월 리그`, lm: `${WRAP_YEAR}-${mm}` });
     tlAdd(mt ? mt.date : `${WRAP_YEAR}-${mm}-97`, r.m, `${r.m}월 팀 리그`, [res, ds ? `${att(ds).length}명 참석` : '', r.capText].filter(Boolean).join(' · ')); });
+  WRAP_EXTRA_EVENTS.forEach(e => { const ds = e.date ? sess.find(x => x.date === e.date) : null; evRaw.push({ m: e.m, date: e.date || null, name: e.name });
+    tlAdd(e.date || `${WRAP_YEAR}-${String(e.m).padStart(2, '0')}-96`, e.m, e.name, ds ? `${att(ds).length}명 참석` : ''); });
   if (awards.length && awards[0].m > 1) tlAdd(`${awards[0].month}-00`, awards[0].m, '이달의 선수 투표 시작');
   { const capKeys = Object.keys(settings.capacity || {}).sort(); const capM = capKeys.find(k => k.startsWith(WRAP_YEAR));
     if (capM && !capKeys.some(k => k < WRAP_YEAR) && Number(capM.slice(5)) > 1) tlAdd(`${capM}-00`, Number(capM.slice(5)), '활동 정원제 시작'); }
@@ -106,7 +115,11 @@ async function wrapLoad(){
     me.first = mine[0] ? mine[0].date : null;
     me.monthly.forEach(x => { const mk = WRAP_YEAR + '-' + String(x.m).padStart(2, '0');   // 월별 기록 표용 — 받은 표·수상
       x.votes = votes.filter(v => v.candidate_id === meId && v.month === mk).length;
-      const aw = awards.find(a => a.month === mk); x.wins = aw ? [['mvp', '이달의 선수'], ['growth', '성장'], ['thanks', '감사']].filter(([c]) => aw[c].includes(meId)).map(([, l]) => l) : []; });
+      const aw = awards.find(a => a.month === mk); x.wins = aw ? [['mvp', '이달의 선수'], ['growth', '성장'], ['thanks', '감사']].filter(([c]) => aw[c].includes(meId)).map(([, l]) => l) : []; 
+      x.events = evRaw.filter(e => e.m === x.m).sort((p, q) => String(p.date || '9').localeCompare(String(q.date || '9'))).map(e => { const ds = e.date ? sess.find(z => z.date === e.date) : null;
+        let res = ''; if (e.lm) { const lg = league[e.lm] || {}, mt = matches.find(z => z.leagueMonth === e.lm); const side = (lg.black || []).includes(meId) ? 'b' : (lg.white || []).includes(meId) ? 'w' : '';
+          if (side && mt) res = mt.blackScore === mt.whiteScore ? '무' : ((mt.blackScore > mt.whiteScore) === (side === 'b') ? '승' : '패'); }
+        return { name: e.name, went: ds ? (ds.attendees || []).includes(meId) : null, res }; }); });
     const co = {}; mine.forEach(s => att(s).forEach(id => { if (id !== meId) co[id] = (co[id] || 0) + 1; }));
     me.buddies = Object.entries(co).sort((x, y) => y[1] - x[1] || byId[x[0]].name.localeCompare(byId[y[0]].name, 'ko')).slice(0, 3).map(([id, v]) => ({ name: byId[id].name, v }));
     me.votesBy = { mvp: 0, growth: 0, thanks: 0 }; votes.forEach(v => { if (v.candidate_id === meId && me.votesBy[v.category] != null) me.votesBy[v.category]++; });
@@ -219,10 +232,11 @@ async function renderWrap(){
     if (me.count || me.total) meHtml += `
     <div class="section-title">월별 기록</div>
     <div class="card">
-      <div class="wr-mo wr-mo-h"><span>월</span><span>참석</span><span>받은 표</span><span>비고</span></div>
-      ${me.monthly.map(x => { const note = [x.dorm ? '휴면' : '', ...x.wins].filter(Boolean).join(' · ');
-        return `<div class="wr-mo${x.n ? '' : ' off'}"><span class="wr-mo-m">${x.m}월</span><span>${x.n ? `<b>${x.mine}</b> / ${x.n}번` : '<span class="wr-dim">일정 없음</span>'}</span><span>${x.votes ? x.votes + '표' : '<span class="wr-dim">—</span>'}</span><span class="${x.wins.length ? 'wr-mo-w' : 'wr-dim'}">${note ? esc(note) : '—'}</span></div>`; }).join('')}
-      <div class="hint" style="margin:10px 0 0">참석은 내가 나온 횟수 / 그 달 전체 일정 수예요.</div>
+      <div class="wr-mo wr-mo-h"><span>월</span><span>참석</span><span>받은 표</span></div>
+      ${me.monthly.map(x => { const chips = [x.dorm ? '<span class="wr-ev">휴면</span>' : '', ...x.wins.map(w => `<span class="wr-ev win">${esc(w)}</span>`),
+          ...x.events.map(e => `<span class="wr-ev${e.went ? ' on' : ''}">${esc(e.name)}${e.res ? ` · ${e.res}` : ''}</span>`)].filter(Boolean).join('');
+        return `<div class="wr-mob"><div class="wr-mo"><span class="wr-mo-m">${x.m}월</span><span>${x.n ? `<b>${x.mine}</b> / ${x.n}번` : '<span class="wr-dim">일정 없음</span>'}</span><span>${x.votes ? x.votes + '표' : '<span class="wr-dim">—</span>'}</span></div>${chips ? `<div class="wr-mo-ev">${chips}</div>` : ''}</div>`; }).join('')}
+      <div class="hint" style="margin:10px 0 0">참석은 내가 나온 횟수 / 그 달 전체 일정 수예요. 밝게 표시된 이벤트는 내가 참석한 일정이에요.</div>
     </div>`;
     if (me.votes || me.wins.length) meHtml += `
     <div class="section-title">동료들이 보낸 표</div>

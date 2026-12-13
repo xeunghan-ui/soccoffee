@@ -1037,6 +1037,8 @@
   .wr-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
   /* 나의 결산 / 전체 결산 탭 — 스크롤해도 화면 위에 붙어 있게 (2026-12-12 총괄) */
   .wr-tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 60; margin: 0 -16px 12px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  /* 고정된 탭 위(상태바 영역)로 스크롤되는 본문이 비쳐 보이지 않게 같은 배경으로 덮는다 (2026-12-13 실기기 캡처) */
+  .wr-tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(env(safe-area-inset-top, 0px) + 40px); background: var(--bg); }
   .wr-secnav { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .wr-secnav::-webkit-scrollbar { display: none; }
   .wr-sec-btn { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--deep); color: var(--muted); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -1076,18 +1078,15 @@
   .wr-aw { display: grid; grid-template-columns: 38px 1fr 1fr 1fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text); font-weight: 700; align-items: baseline; }
   .wr-aw-h { font-size: 11px; color: var(--muted); font-weight: 700; padding-top: 0; }
   .wr-aw-m { font-size: 12px; color: var(--gold); font-weight: 800; }
-  .wr-mo { display: grid; grid-template-columns: 40px 1fr .8fr 1.3fr; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); align-items: baseline; }
+  .wr-mob { border-bottom: 1px solid var(--line); }
+  .wr-mo { display: grid; grid-template-columns: 44px 1fr 1fr; gap: 6px; padding: 9px 0; font-size: 13px; color: var(--muted); align-items: baseline; }
   .wr-mo b { color: var(--text); font-weight: 800; }
-  .wr-mo-h { font-size: 11px; font-weight: 700; padding-top: 0; }
+  .wr-mo-h { font-size: 11px; font-weight: 700; padding-top: 0; border-bottom: 1px solid var(--line); }
   .wr-mo-m { font-size: 12px; font-weight: 800; color: var(--gold); }
-  .wr-mo-w { color: var(--text); font-weight: 700; }
-  .wr-tl { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .wr-tl:last-child { border-bottom: none; padding-bottom: 0; }
-  .wr-tl-m { flex: 0 0 34px; font-size: 12px; font-weight: 800; color: var(--gold); padding-top: 2px; }
-  .wr-tl-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  .wr-tl-i b { font-size: 14px; font-weight: 700; color: var(--text); }
-  .wr-tl-i em { font-style: normal; font-size: 11.5px; color: var(--muted); margin-left: 6px; }
-  .wr-tl-i small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+  .wr-mo-ev { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px 50px; }
+  .wr-ev { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .wr-ev.on { color: var(--text); border-color: var(--gold-dim); background: rgba(221,214,182,.08); }
+  .wr-ev.win { color: var(--gold); border-color: var(--gold); }
   .wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .wr-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); font-size: 13px; font-weight: 700; color: var(--text); }
   .wr-chip small { font-size: 10.5px; font-weight: 500; color: var(--muted); }

@@ -185,7 +185,8 @@ async function renderWrap(){
     <div class="card">
       <div class="wr-badges">${BADGE_DEFS.map(([k, nm, , svg]) => { const b = me.badges[k] || { n: 0, need: 1, got: false };
         return `<div class="wr-badge${b.got ? '' : ' off'}"><svg class="bsvg" viewBox="0 0 48 48" width="46" height="46">${svg}</svg><span>${esc(nm)}</span>${b.got ? '' : `<small>${b.n}/${b.need}</small>`}</div>`; }).join('')}</div>
-      <div class="hint" style="margin:12px 0 0">${BADGE_DEFS.length}개 중 <b style="color:var(--text)">${got}개</b>를 모았어요.</div>
+      <div class="hint" style="margin:12px 0 4px">${BADGE_DEFS.length}개 중 <b style="color:var(--text)">${got}개</b>를 모았어요.</div>
+      ${BADGE_DEFS.filter(([k]) => me.badges[k] && me.badges[k].got).map(([, nm, desc]) => `<div class="wr-row"><span class="wr-lb">${esc(nm)}</span><span class="wr-nm" style="font-weight:500;font-size:13px">${esc(desc)}</span></div>`).join('')}
     </div>`;
     }
     if (me.votes || me.wins.length) meHtml += `
@@ -292,7 +293,7 @@ async function wrapPrepare(){
   try { logo = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'scf_logo.png'; }); } catch(e){}
   // 획득한 뱃지 아이콘(SVG → 이미지). 일부 브라우저는 SVG를 그린 캔버스를 내보내지 못해서, 실패하면 뱃지 없이 다시 그린다
   let badgeImgs = [];
-  try { if (d.me && d.me.badges && typeof BADGE_DEFS !== 'undefined') badgeImgs = (await Promise.all(BADGE_DEFS.filter(([k]) => d.me.badges[k] && d.me.badges[k].got).map(([, , , svg]) => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null);
+  try { if (d.me && d.me.badges && typeof BADGE_DEFS !== 'undefined') badgeImgs = (await Promise.all(BADGE_DEFS.filter(([k]) => d.me.badges[k] && d.me.badges[k].got).map(([k, nm, , svg]) => new Promise(res => { const im = new Image(); im.onload = () => res({ im, k, nm }); im.onerror = () => res(null);
     im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="144" height="144">${svg}</svg>`); })))).filter(Boolean); } catch(e){ badgeImgs = []; }
   let bgImg = null;
   try { bgImg = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'scf_bg.png'; }); } catch(e){}
@@ -347,19 +348,19 @@ function wrapDraw(kind, d, logo, bg, badges){
 
   if (kind === 'club') {
     text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
-    text(WRAP_YEAR, M - 4, 404, `210px ${DISP}`, GOLD);
-    text('함께 뛴 한 해', M + 4, 470, `800 50px ${BODY}`, CREAM);
+    text(WRAP_YEAR, M - 2, 318, `124px ${DISP}`, GOLD);   // 2026-12-13: 210px는 부담스럽다는 의견 → 줄임
+    text('숫자로 본 싸커피', M + 4, 382, `800 44px ${BODY}`, CREAM);
     // 숫자 9개 — 3열 3행, 선으로만 나눈다. 첫 줄은 전체 일정 = 풋살 + 모임·행사
     const cells = [[d.nSess, '번', '전체 일정'], [d.nFutsal, '번', '풋살'], [d.nSess - d.nFutsal, '번', '모임 · 행사'],
       [d.totalAtt.toLocaleString(), '명', '누적 참석'], [d.avg, '명', '평균 참석'], [d.maxS ? d.maxS.n : '-', d.maxS ? '명' : '', '최다 참석'],
       [d.uniq, '명', '함께한 멤버'], [d.newbies.length, '명', '새 멤버'], [d.guests, '명', '게스트']];
-    const gx = M, gw = (W - M * 2) / 3, gy = 520, gh = 146;
+    const gx = M, gw = (W - M * 2) / 3, gy = 434, gh = 164;
     for (let r = 0; r <= 3; r++) line(M, gy + gh * r, W - M, gy + gh * r);
     cells.forEach(([n, u, l], i) => { const cx = gx + (i % 3) * gw + gw / 2, cy = gy + Math.floor(i / 3) * gh;
       if (i % 3) line(gx + (i % 3) * gw, cy + 22, gx + (i % 3) * gw, cy + gh - 22);
-      num(n, u, cx, cy + 90, 72, CREAM, 'center'); text(l, cx, cy + 126, `600 25px ${BODY}`, MUTED, 'center'); });
-    text('월별 평균 참석', M + 4, 1012, `700 25px ${BODY}`, MUTED);
-    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1056, W - M * 2, 128, true);
+      num(n, u, cx, cy + 100, 76, CREAM, 'center'); text(l, cx, cy + 138, `600 26px ${BODY}`, MUTED, 'center'); });
+    text('월별 평균 참석', M + 4, 978, `700 25px ${BODY}`, MUTED);
+    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, 1022, W - M * 2, 156, true);
   } else {
     const me = d.me, pf = me.profile || {};
     // 홈 '내 프로필' 카드의 글씨 비율(화면 1px ≈ 이미지 2.7px)로, 데이터 중심: 등번호·이름·포지션 → 지표 9개 → 월별 참석 → 뱃지
@@ -388,9 +389,12 @@ function wrapDraw(kind, d, logo, bg, badges){
     bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, y + 88, W - M * 2, 118, false);
     y += 88 + 118 + 62;
     // 획득한 뱃지
-    if (badges && badges.length) { const bs = 62, gap = 12; line(M, y, W - M, y);
-      text(`${WRAP_YEAR} 뱃지`, M, y + 56, `800 28px ${BODY}`, CREAM); let bx = W - M - badges.length * bs - (badges.length - 1) * gap;
-      badges.forEach(im => { try { c.drawImage(im, bx, y + 16, bs, bs); } catch(e){} bx += bs + gap; }); }
+    // 아이콘 아래에 짧은 이름 — 무슨 뱃지인지 한눈에(2026-12-13 총괄)
+    if (badges && badges.length) { const SHORT = { summer: '여름', winter: '겨울', league: '리그', soccer: '축구', dinner: '회식', outing: '야유회', day: '데이', driver: '카풀' };
+      const bs = 62, slot = Math.min(112, Math.floor((W - M * 2 - 200) / badges.length)); line(M, y, W - M, y);
+      text(`${WRAP_YEAR} 뱃지`, M, y + 50, `800 28px ${BODY}`, CREAM); text(`${badges.length}개 획득`, M, y + 86, `500 24px ${BODY}`, MUTED);
+      let bx = W - M - badges.length * slot;
+      badges.forEach(b => { try { c.drawImage(b.im, bx + (slot - bs) / 2, y + 14, bs, bs); } catch(e){} text(SHORT[b.k] || b.nm, bx + slot / 2, y + 104, `600 23px ${BODY}`, MUTED, 'center'); bx += slot; }); }
   }
   text('soccoffee.co.kr', M, H - 66, `600 26px ${BODY}`, MUTED);
   text('@soccoffee__', W - M, H - 66, `600 26px ${BODY}`, MUTED, 'right');

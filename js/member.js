@@ -5806,10 +5806,26 @@ const FLOWNAV_ON = IS_MOBILE_UA && !IS_STANDALONE && (IOS26_UA || INAPP_UA);
   } catch(e){}
 })();
 const fixBottomBars = (() => {
-  let probe = null, raf = 0;
+  let probe = null, raf = 0, later = 0, first = true, pend = null, pendAt = 0, lastMove = 0, touching = false;
+  // ⚠️ 2026-12-16: 스크롤하는 동안에는 재지 않는다. 손가락으로 끌거나 끝에서 튕기는 동안(고무줄 스크롤)에는 탐침 위치가
+  //    끌린 만큼 어긋나게 읽혀서, 그 값으로 보정하면 하단 바가 스크롤을 따라 오르내렸다(아이폰 홈 화면 앱 실기기 캡처:
+  //    위로 66pt 당긴 순간 하단 바·← 버튼이 똑같이 66pt 떠 있었음). → 화면이 멈춘 뒤에만 재고, 같은 값이 두 번 나와야 바꾼다.
+  const QUIET = 350;
+  const moved = () => { lastMove = Date.now(); if (!later) later = setTimeout(() => { later = 0; go(); }, QUIET + 60); };
+  function busy(){
+    if (touching || Date.now() - lastMove < QUIET) return true;
+    try {
+      const sy = window.scrollY || window.pageYOffset || 0;
+      const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (sy < -1 || sy > maxY + 1) return true;   // 끝에서 튕기는 중
+      const vv = window.visualViewport; if (vv && vv.pageTop < -1) return true;
+    } catch(e){}
+    return false;
+  }
   function run(){
     raf = 0;
     try {
+      if (busy()) { if (!later) later = setTimeout(() => { later = 0; go(); }, QUIET + 60); return; }
       if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;pointer-events:none;visibility:hidden'; document.body.appendChild(probe); }
       const at = probe.getBoundingClientRect().top;
       const vv = window.visualViewport;
@@ -5829,14 +5845,22 @@ const fixBottomBars = (() => {
       // 아래로 내리는 보정은 절대 안 함(2026-11-27: 안드로이드 인앱 브라우저에서 하단 바가 안 보인다는 제보)
       if (!iosApp && vv) { const up = Math.round(vv.offsetTop + vv.height - at); gap = (vv.scale && vv.scale > 1.05) ? 0 : Math.min(0, up); }
       if (!isFinite(gap) || Math.abs(gap) < 2 || Math.abs(gap) > 500) gap = 0;   // 오차·이상값은 무시
-      if (gap !== VVFIX) { VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px'); }
+      if (gap === VVFIX) { pend = null; first = false; return; }
+      // 처음 한 번은 바로 반영, 그 뒤로는 멈춘 상태에서 같은 값이 200ms 간격으로 두 번 나와야 바꾼다
+      const now = Date.now();
+      if (!first && !(pend === gap && now - pendAt >= 200)) { if (pend !== gap) { pend = gap; pendAt = now; } if (!later) later = setTimeout(() => { later = 0; go(); }, 260); return; }
+      first = false; pend = null; VVFIX = gap; document.documentElement.style.setProperty('--vvfix', gap + 'px');
     } catch(e){}
   }
   const go = () => { if (!raf) raf = requestAnimationFrame(run); };
-  ['resize','orientationchange','pageshow','scroll','focusin','focusout'].forEach(ev => window.addEventListener(ev, go, { passive: true }));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { go(); setTimeout(go, 300); } });
-  if (window.visualViewport) { visualViewport.addEventListener('resize', go); visualViewport.addEventListener('scroll', go); }
-  setInterval(go, 1500);   // 아이폰이 이벤트 없이 높이를 바꾸는 경우 대비(가벼운 측정 1번)
+  ['resize','orientationchange','pageshow','focusin','focusout'].forEach(ev => window.addEventListener(ev, go, { passive: true }));
+  window.addEventListener('scroll', moved, { passive: true });   // 스크롤 중엔 재지 않고, 멈춘 뒤 한 번만 다시 잰다
+  window.addEventListener('touchstart', () => { touching = true; lastMove = Date.now(); }, { passive: true });
+  window.addEventListener('touchmove', () => { lastMove = Date.now(); }, { passive: true });
+  ['touchend','touchcancel'].forEach(ev => window.addEventListener(ev, e => { touching = !!(e.touches && e.touches.length); moved(); }, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { touching = false; go(); setTimeout(go, 300); } });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', go); visualViewport.addEventListener('scroll', moved); }
+  setInterval(go, 1500);   // 아이폰이 이벤트 없이 높이를 바꾸는 경우 대비(가벼운 측정 1번 — 스크롤 중이면 건너뜀)
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { go(); setTimeout(go, 500); }); else { go(); setTimeout(go, 500); }
   return go;
 })();

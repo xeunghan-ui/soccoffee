@@ -375,34 +375,123 @@ function wrapSetTab(t){
 /* ---------- 롤링 페이퍼 — 싸커피 팀 전체에게 한 장 (2026-12-13 총괄 요청) ----------
    · 회원 모두가 읽는다. 익명을 고르면 작성자를 아예 저장하지 않는다(화면에서만 가리는 게 아님).
    · 저장: club_settings 에 글 하나당 한 줄(id = rp2026_…) — 여러 명이 동시에 써도 서로 덮어쓰지 않는다.
-   · 지우기: 줄 삭제 권한이 없어서 hidden 표시만 하고 내용은 비운다. 실명 글은 본인, 익명 글은 쓴 기기에서, 총괄은 모든 글. */
+   · 지우기: 줄 삭제 권한이 없어서 hidden 표시만 하고 내용은 비운다. 실명 글은 본인, 익명 글은 쓴 기기에서, 총괄은 모든 글.
+   · 댓글(2026-12-16): 글과 같은 방식으로 한 줄씩 저장하고 data.re 에 원글 id 를 적는다. 익명 선택·지우기 규칙도 글과 같다.
+   · 이모지(2026-12-16): 회원마다 한 줄(id = rp2026_react_<회원 id>)에 { map: { 글 id: [이모지…] } } 로 저장 — 자기 줄만 고치므로 서로 덮어쓰지 않는다. */
+const WRAP_RP_EMOJI = ['❤️', '👏', '😂', '🔥', '⚽'], WRAP_RPC_MAX = 100;
+let _wrapRpC = {}, _wrapRpR = {}, _wrapRpOpen = null, _wrapRpRTimer = 0;
 const WRAP_RP_PREFIX = `rp${WRAP_YEAR}_`, WRAP_RP_MAX = 200, WRAP_RP_LIMIT = 5;   // 한 사람이 5개까지(2026-12-13 총괄). 익명 글은 작성자를 모르므로 쓴 기기 기준으로 센다
 const WRAP_RP_MINE_KEY = `socoffee_rp_mine_${WRAP_YEAR}`;
 let _wrapRp = null, _wrapRpBusy = false, _wrapRpAsk = null;
 function wrapRpMine(){ try { const v = JSON.parse(localStorage.getItem(WRAP_RP_MINE_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
 async function wrapRpLoad(){
-  const { data, error } = await sb.from('club_settings').select('id,data').like('id', WRAP_RP_PREFIX + '%');
-  if (error) throw error;
-  _wrapRp = (data || []).filter(r => /^[\w-]+$/.test(r.id)).map(r => Object.assign({}, r.data || {}, { id: r.id }))
-    .filter(x => typeof x.text === 'string' && x.text.trim() && !x.hidden).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  if (_wrapRpRTimer) { clearTimeout(_wrapRpRTimer); _wrapRpRTimer = 0; await wrapRpReactSave(); }   // 아직 저장 안 된 내 이모지가 있으면 먼저 저장(새로 불러오면서 사라지지 않게)
+  let rows = [];
+  for (let from = 0; from < 10000; from += 1000) {   // 한 번에 1000줄까지만 내려오므로 나눠 받는다
+    const { data, error } = await sb.from('club_settings').select('id,data').like('id', WRAP_RP_PREFIX + '%').order('id').range(from, from + 999);
+    if (error) throw error;
+    rows = rows.concat(data || []); if (!data || data.length < 1000) break;
+  }
+  const all = rows.filter(r => /^[\w-]+$/.test(r.id)).map(r => Object.assign({}, r.data || {}, { id: r.id }));
+  const ok = x => typeof x.text === 'string' && x.text.trim() && !x.hidden && x.kind !== 'react';
+  const notes = all.filter(x => ok(x) && !x.re).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const ids = new Set(notes.map(x => x.id));
+  const cm = {}; all.filter(x => ok(x) && x.re && ids.has(x.re)).sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).forEach(x => { (cm[x.re] = cm[x.re] || []).push(x); });
+  const rc = {};
+  all.filter(x => x.kind === 'react' && x.from != null && x.id === WRAP_RP_PREFIX + 'react_' + x.from && x.map && typeof x.map === 'object').forEach(x => {
+    Object.keys(x.map).forEach(nid => { if (!ids.has(nid) || !Array.isArray(x.map[nid])) return;
+      [...new Set(x.map[nid])].forEach(e => { if (!WRAP_RP_EMOJI.includes(e)) return; const m = (rc[nid] = rc[nid] || {}); (m[e] = m[e] || []).push(x.from); }); }); });
+  _wrapRp = notes; _wrapRpC = cm; _wrapRpR = rc;
   return _wrapRp;
 }
 function wrapRpIsMine(x){ const me = getMe(); return (x.from != null && me != null && x.from === me) || wrapRpMine().includes(x.id); }
 function wrapRpCanDel(x){ return wrapRpIsMine(x) || isAdmin(); }
 function wrapRpTitle(){ return _wrapRp && _wrapRp.length ? `남겨진 한마디 ${_wrapRp.length}개` : '남겨진 한마디'; }
+function wrapRpDay(x){ const dt = new Date(x.at); return isNaN(dt) ? '' : `${dt.getMonth() + 1}/${dt.getDate()}`; }
+function wrapRpWho(x){ if (x.from == null) return '익명'; const p = PLAYERS.find(v => v.id === x.from); return esc(p ? p.name : '멤버'); }
+function wrapRpDelBtn(x){ return wrapRpCanDel(x) ? `<button type="button" class="wr-rp-x" onclick="wrapRpDel('${x.id}')">${_wrapRpAsk === x.id ? '한 번 더 누르면 지워져요' : '지우기'}</button>` : ''; }
+function wrapRpEmoHtml(nid){
+  const me = getMe(), m = (_wrapRpR && _wrapRpR[nid]) || {};
+  return WRAP_RP_EMOJI.map((e, i) => { const a = m[e] || [], n = a.length, on = me != null && a.includes(me);
+    return `<button type="button" class="wr-emo${on ? ' on' : ''}" onclick="wrapRpReact('${nid}',${i})" aria-label="${e} ${n}명" aria-pressed="${on ? 'true' : 'false'}">${e}${n ? `<i>${n}</i>` : ''}</button>`; }).join('');
+}
 function wrapRpListHtml(){
   if (!_wrapRp) return `<div class="card"><div class="empty">롤링 페이퍼를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</div></div>`;
   if (!_wrapRp.length) return `<div class="card"><div class="empty">아직 남겨진 글이 없어요. 첫 한마디를 남겨 주세요.</div></div>`;
-  const byId = {}; PLAYERS.forEach(p => { byId[p.id] = p.name; });
-  return `<div class="wr-rp">${_wrapRp.map(x => { const dt = new Date(x.at); const day = isNaN(dt) ? '' : `${dt.getMonth() + 1}/${dt.getDate()}`;
-    const who = x.from != null ? esc(byId[x.from] || '멤버') : '익명';
-    const del = wrapRpCanDel(x) ? `<button type="button" class="wr-rp-x" onclick="wrapRpDel('${x.id}')">${_wrapRpAsk === x.id ? '한 번 더 누르면 지워져요' : '지우기'}</button>` : '';
-    return `<div class="wr-rp-n${x.from == null ? ' anon' : ''}"><p>${esc(String(x.text).slice(0, WRAP_RP_MAX)).replace(/\n/g, '<br>')}</p><div class="wr-rp-by"><b>${who}</b><span>${day}</span>${del}</div></div>`; }).join('')}</div>`;
+  return `<div class="wr-rp">${_wrapRp.map(x => { const cn = (_wrapRpC[x.id] || []).length;
+    return `<div class="wr-rp-n${x.from == null ? ' anon' : ''}"><p>${esc(String(x.text).slice(0, WRAP_RP_MAX)).replace(/\n/g, '<br>')}</p><div class="wr-rp-by"><b>${wrapRpWho(x)}</b><span>${wrapRpDay(x)}</span>${wrapRpDelBtn(x)}</div>
+      <div class="wr-rp-emo">${wrapRpEmoHtml(x.id)}</div>
+      <button type="button" class="wr-rp-cm" onclick="wrapRpOpen('${x.id}')">${cn ? `댓글 ${cn}개` : '댓글 달기'}</button></div>`; }).join('')}</div>`;
+}
+/* 댓글 창 — 글 하나와 그 글의 이모지·댓글. 다시 그릴 때 입력 중인 글이 지워지지 않게 이모지 줄과 댓글 목록만 갈아 끼운다 */
+function wrapRpcListHtml(nid){
+  const list = _wrapRpC[nid] || [];
+  if (!list.length) return `<div class="wr-rpc-empty">아직 댓글이 없어요.</div>`;
+  return list.map(c => `<div class="wr-rpc${c.from == null ? ' anon' : ''}"><div class="wr-rpc-h"><b>${wrapRpWho(c)}</b><span>${wrapRpDay(c)}</span>${wrapRpDelBtn(c)}</div><p>${esc(String(c.text).slice(0, WRAP_RPC_MAX))}</p></div>`).join('');
+}
+function wrapRpOpen(nid){
+  const x = (_wrapRp || []).find(v => v.id === nid); if (!x) return;
+  _wrapRpOpen = nid;
+  let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
+  h.innerHTML = `<div class="mm-back" onclick="if(event.target===this)wrapRpClose()"><div class="mm-box" id="wrRpm">
+    <div class="mm-head"><div class="mm-name">댓글</div><button class="mm-x" aria-label="닫기" onclick="wrapRpClose()">×</button></div>
+    <div class="wr-rpm-note"><p>${esc(String(x.text).slice(0, WRAP_RP_MAX)).replace(/\n/g, '<br>')}</p><div class="wr-rp-by"><b>${wrapRpWho(x)}</b><span>${wrapRpDay(x)}</span></div></div>
+    <div class="wr-rp-emo" id="wrRpmEmo">${wrapRpEmoHtml(nid)}</div>
+    <div class="wr-rpc-list" id="wrRpmList">${wrapRpcListHtml(nid)}</div>
+    ${getMe() != null ? `<div class="wr-rpc-f"><input type="text" id="wrRpcText" class="wr-rpc-in" maxlength="${WRAP_RPC_MAX}" placeholder="댓글 남기기" enterkeyhint="send" onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();wrapRpcSend()}"><button type="button" class="btn sm" id="wrRpcBtn" onclick="wrapRpcSend()">등록</button></div>
+    <label class="wr-rp-an" style="margin-top:8px"><input type="checkbox" id="wrRpcAnon"> 익명으로 남기기</label>` : ''}
+  </div></div>`;
+}
+function wrapRpClose(){ _wrapRpOpen = null; closeMemberCard(); }
+function wrapRpModalRefresh(){
+  if (!_wrapRpOpen || !document.getElementById('wrRpm')) { _wrapRpOpen = null; return; }
+  if (!(_wrapRp || []).some(v => v.id === _wrapRpOpen)) { wrapRpClose(); return; }   // 원글이 지워졌으면 닫는다
+  const e = document.getElementById('wrRpmEmo'), l = document.getElementById('wrRpmList');
+  if (e) e.innerHTML = wrapRpEmoHtml(_wrapRpOpen); if (l) l.innerHTML = wrapRpcListHtml(_wrapRpOpen);
+}
+let _wrapRpcBusy = false;
+async function wrapRpcSend(){
+  if (_wrapRpcBusy) return; const me = getMe(), nid = _wrapRpOpen; if (me == null || !nid) return;
+  const inp = document.getElementById('wrRpcText'), an = document.getElementById('wrRpcAnon'); if (!inp) return;
+  const text = inp.value.replace(/\s+/g, ' ').trim().slice(0, WRAP_RPC_MAX);
+  if (!text) { toast('댓글을 적어 주세요'); return; }
+  const anon = !!(an && an.checked);
+  _wrapRpcBusy = true; const btn = document.getElementById('wrRpcBtn'); if (btn) btn.disabled = true;
+  try {
+    const id = WRAP_RP_PREFIX + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    const now = new Date().toISOString();
+    const data = anon ? { text, at: now, re: nid } : { text, at: now, re: nid, from: me };   // 익명은 작성자를 저장하지 않는다
+    const { error } = await sb.from('club_settings').insert({ id, data, updated_at: now });
+    if (error) throw error;
+    if (anon) { try { localStorage.setItem(WRAP_RP_MINE_KEY, JSON.stringify(wrapRpMine().concat(id).slice(-300))); } catch(e){} }
+    inp.value = '';
+    try { await wrapRpLoad(); } catch(e){ (_wrapRpC[nid] = _wrapRpC[nid] || []).push(Object.assign({ id }, data)); }
+    wrapRpRefresh(); wrapRpModalRefresh();
+    try { const l = document.getElementById('wrRpmList'); if (l) l.scrollTop = l.scrollHeight; } catch(e){}
+  } catch(e){ toast('댓글을 남기지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
+  _wrapRpcBusy = false; const b2 = document.getElementById('wrRpcBtn'); if (b2) b2.disabled = false;
+}
+// 이모지 — 누르면 바로 표시를 바꾸고, 잠깐 모았다가 내 줄(rp2026_react_<id>)을 통째로 저장한다
+function wrapRpReact(nid, i){
+  const me = getMe(), e = WRAP_RP_EMOJI[i]; if (me == null || !e || !(_wrapRp || []).some(v => v.id === nid)) return;
+  const m = (_wrapRpR[nid] = _wrapRpR[nid] || {}); const a = m[e] || [];
+  m[e] = a.includes(me) ? a.filter(v => v !== me) : a.concat(me);
+  wrapRpRefresh(); wrapRpModalRefresh();
+  clearTimeout(_wrapRpRTimer); _wrapRpRTimer = setTimeout(wrapRpReactSave, 500);
+}
+async function wrapRpReactSave(){
+  _wrapRpRTimer = 0; const me = getMe(); if (me == null) return;
+  try {
+    const map = {}; Object.keys(_wrapRpR).forEach(k => { const mine = WRAP_RP_EMOJI.filter(e => (_wrapRpR[k][e] || []).includes(me)); if (mine.length) map[k] = mine; });
+    const now = new Date().toISOString();
+    const { error } = await sb.from('club_settings').upsert({ id: WRAP_RP_PREFIX + 'react_' + me, data: { kind: 'react', from: me, map, at: now }, updated_at: now });
+    if (error) throw error;
+  } catch(e){ toast('이모지를 저장하지 못했어요'); try { await wrapRpLoad(); } catch(e2){} wrapRpRefresh(); wrapRpModalRefresh(); }
 }
 function wrapRpHtml(){
   return `
     <div class="section-title">싸커피에게 한마디${wrapQ('rp')}</div>
-    <div class="wr-tip hidden" id="wrTip-rp">한 사람이 ${WRAP_RP_LIMIT}개까지 남길 수 있어요. 남긴 글은 회원 모두가 볼 수 있고, 익명을 고르면 누가 썼는지 저장하지 않아요.</div>
+    <div class="wr-tip hidden" id="wrTip-rp">한 사람이 ${WRAP_RP_LIMIT}개까지 남길 수 있어요. 남긴 글은 회원 모두가 볼 수 있고, 익명을 고르면 누가 썼는지 저장하지 않아요. 글마다 이모지를 누르거나 댓글을 달 수 있어요.</div>
     <div class="card">
       <div class="wr-rp-lead">${WRAP_YEAR}년을 함께한 싸커피에게 한마디 남겨 주세요.</div>
       ${getMe() != null ? `<textarea id="wrRpText" class="wr-rp-ta" rows="3" maxlength="${WRAP_RP_MAX}" placeholder="고마웠던 일, 기억에 남는 순간, 내년에 바라는 것" oninput="wrapRpCount()"></textarea>
@@ -431,7 +520,7 @@ async function wrapRpSend(){
     const data = anon ? { text, at: now } : { text, at: now, from: me };   // 익명은 작성자를 저장하지 않는다
     const { error } = await sb.from('club_settings').insert({ id, data, updated_at: now });
     if (error) throw error;
-    if (anon) { try { localStorage.setItem(WRAP_RP_MINE_KEY, JSON.stringify(wrapRpMine().concat(id).slice(-30))); } catch(e){} }
+    if (anon) { try { localStorage.setItem(WRAP_RP_MINE_KEY, JSON.stringify(wrapRpMine().concat(id).slice(-300))); } catch(e){} }
     ta.value = ''; if (an) an.checked = false; wrapRpCount();
     try { await wrapRpLoad(); } catch(e){ _wrapRp = [Object.assign({ id }, data)].concat(_wrapRp || []); }
     wrapRpRefresh(); toast('롤링 페이퍼에 남겼어요');
@@ -440,14 +529,17 @@ async function wrapRpSend(){
 }
 // 지우기 — 확인 창 대신 같은 버튼을 한 번 더 누르게 한다(4초 안에)
 async function wrapRpDel(id){
-  const x = (_wrapRp || []).find(v => v.id === id); if (!x || !wrapRpCanDel(x)) return;
-  if (_wrapRpAsk !== id) { _wrapRpAsk = id; wrapRpRefresh(); setTimeout(() => { if (_wrapRpAsk === id) { _wrapRpAsk = null; wrapRpRefresh(); } }, 4000); return; }
+  const x = (_wrapRp || []).find(v => v.id === id) || [].concat(...Object.keys(_wrapRpC).map(k => _wrapRpC[k])).find(v => v.id === id);
+  if (!x || !wrapRpCanDel(x)) return;
+  const redraw = () => { wrapRpRefresh(); wrapRpModalRefresh(); };
+  if (_wrapRpAsk !== id) { _wrapRpAsk = id; redraw(); setTimeout(() => { if (_wrapRpAsk === id) { _wrapRpAsk = null; redraw(); } }, 4000); return; }
   _wrapRpAsk = null;
   try {
     const { error } = await sb.from('club_settings').update({ data: { hidden: true, at: x.at || null }, updated_at: new Date().toISOString() }).eq('id', id);
     if (error) throw error;
-    _wrapRp = _wrapRp.filter(v => v.id !== id); wrapRpRefresh(); toast('지웠어요');
-  } catch(e){ wrapRpRefresh(); toast('지우지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
+    if (x.re) _wrapRpC[x.re] = (_wrapRpC[x.re] || []).filter(v => v.id !== id); else _wrapRp = _wrapRp.filter(v => v.id !== id);
+    redraw(); toast('지웠어요');
+  } catch(e){ redraw(); toast('지우지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
 }
 // 전체 결산 섹션 바로가기 — 위에 붙은 탭 높이만큼 비켜서 스크롤
 function wrapGo(k){

@@ -1119,6 +1119,27 @@
   .wr-q.on { border-color: var(--gold); color: var(--gold); }
   .wr-tip { margin: -2px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--deep); font-size: 12px; font-weight: 500; line-height: 1.6; letter-spacing: 0; text-transform: none; color: var(--muted); }
   .wr-tip.in { margin: 12px 0 0; }
+  /* 결산 · 롤링 페이퍼 이모지·댓글 */
+  .wr-rp-emo { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 10px; }
+  .wr-emo { display: inline-flex; align-items: center; gap: 2px; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-family: inherit; font-size: 13px; line-height: 1; cursor: pointer; justify-content: center; -webkit-tap-highlight-color: transparent; }
+  .wr-emo i { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wr-emo.on { border-color: var(--gold); background: rgba(221,214,182,.14); }
+  .wr-emo.on i { color: var(--gold); }
+  #wrRpmEmo { gap: 6px; } #wrRpmEmo .wr-emo { min-width: 36px; height: 32px; padding: 0 8px; font-size: 16px; gap: 4px; }
+  .wr-rp-cm { display: block; width: 100%; margin-top: 8px; padding: 7px 0 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; }
+  .wr-rpm-note { padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--deep); margin-top: 8px; }
+  .wr-rpm-note p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+  .wr-rpc-list { margin-top: 12px; max-height: 38vh; overflow-y: auto; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--line); }
+  .wr-rpc { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .wr-rpc-h { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; color: var(--muted); }
+  .wr-rpc-h b { font-weight: 800; color: var(--gold); }
+  .wr-rpc.anon .wr-rpc-h b { color: var(--muted); }
+  .wr-rpc p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+  .wr-rpc-empty { padding: 16px 0; font-size: 12.5px; color: var(--muted); text-align: center; border-bottom: 1px solid var(--line); }
+  .wr-rpc-f { display: flex; gap: 8px; margin-top: 12px; }
+  .wr-rpc-in { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--deep); color: var(--text); font-family: inherit; font-size: 16px; }
+  .wr-rpc-in::placeholder { color: var(--muted); opacity: .7; }
+  .wr-rpc-f .btn { flex: 0 0 auto; width: auto; padding: 9px 16px; }
   .wr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .wr-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); font-size: 13px; font-weight: 700; color: var(--text); }
   .wr-chip small { font-size: 10.5px; font-weight: 500; color: var(--muted); }

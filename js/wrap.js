@@ -1,9 +1,9 @@
 /* 싸커피 연말 결산 — 멤버 앱 '결산' 탭 + SNS 공유 이미지 (2026-12-11)
    · 데이터: 팀빌더 세션 출석(club_settings.teambuilder) · 투표(potm_votes) · 리그(current.league) · 매치(teambuilder.matches)
-   · 기준일(WRAP_CUT)은 '오늘'이다 — 열어 본 날까지의 기록을 보여 준다(2026-12-24 총괄). 해가 바뀌면 그 해 12월 31일에서 멈춘다. 내년 결산은 WRAP_YEAR 만 바꾸면 된다.
+   · WRAP_CUT(12월 15일)까지의 기록으로 확정한다(이후 세션은 넣지 않음). 내년 결산은 WRAP_YEAR·WRAP_CUT 만 바꾸면 된다.
    · member.js 보다 먼저 로드된다 — 여기서는 함수·상수만 정의하고, member.js 전역(sb·getMe·esc·toast 등)은 호출 시점에 쓴다. */
 const WRAP_YEAR = '2026';
-const WRAP_CUT = (() => { const t = new Date(), d = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`, end = `${WRAP_YEAR}-12-31`; return d < end ? d : end; })();
+const WRAP_CUT = '2026-12-15';   // 멤버 결산 기준일 — 12월 15일까지의 기록으로 고정(2026-12-24 총괄)
 const WRAP_SHOW_FROM = '2026-12-01', WRAP_SHOW_TO = '2027-01-31';   // 홈 배너 노출 기간
 // 팀빌더·앱 기록에 없는 행사는 여기에 직접 적는다 — { m: 월, name: '이름', date?: 'YYYY-MM-DD', sub?: '덧붙일 설명' }. date 가 있고 그날 세션 기록이 있으면 참석 여부도 표시된다.
 const WRAP_EXTRA_EVENTS = [
@@ -149,7 +149,7 @@ async function wrapLoad(){
   return _wrapData;
 }
 
-// 결산 연도의 뱃지 — member.js badgeCompute/badgeComputeFull 과 같은 규칙이되, 연도(WRAP_YEAR)를 고정하고 기준일(WRAP_CUT, 오늘)까지만 센다
+// 결산 연도의 뱃지 — member.js badgeCompute/badgeComputeFull 과 같은 규칙이되, 연도(WRAP_YEAR)와 기준일(WRAP_CUT)을 고정한다
 // (badgeCompute 는 '올해'를 쓰므로 1월에 결산을 열면 새해 뱃지가 나온다)
 async function wrapBadges(tp, tb){
   const Y = Number(WRAP_YEAR), all = (tb.sessions || []).filter(s => s.date && s.date <= WRAP_CUT);

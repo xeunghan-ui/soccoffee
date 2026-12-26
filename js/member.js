@@ -1071,6 +1071,7 @@ async function capApplyActive(m, id, active){
   const res = Object.assign({}, md.result || { active: [] });
   res.active = (res.active || []).filter(i => i !== id); if (active) res.active.push(id);
   res.adjustedAt = new Date().toISOString(); res.adjustedBy = meName();
+  res.adminSet = Object.assign({}, res.adminSet || {}, { [String(id)]: active ? 'a' : 'd' });   // 휴면 사유 구분용 — 총괄이 바꾼 사람
   md.result = res; cap[m] = md; CAPACITY = cap;
   if (!(await saveSettings({ capacity: cap }))) return false;
   // ② 자리 확인 기록
@@ -1165,6 +1166,10 @@ async function maybeAskCapConfirm(){
     if (localStorage.getItem(CAPASK_SKIP) === today) return;             // 오늘은 넘겼음
     let info = null; try { info = capCompute(m, await fetchDues(m)); } catch(e){}
     if (!info) return;
+    if (info.paid.has(me)) {   // 이미 납부로 표시돼 있으면 묻지 않고 활동으로 자동 선택(운영진이 대신 표시한 경우 포함)
+      const auto = await capAutoActiveOnPaid(me, m);
+      if (auto) { toast(`회비가 납부로 표시돼 있어요${capAutoMsg(m, auto)}`); await rerender(renderHome); return; }
+    }
     capAskM = m; capAskDry = false;
     renderCapAsk(m, isDormantFor(p, nowMonthStr()), capPreview(info, p));
   } catch(e){}
@@ -1180,7 +1185,7 @@ function renderCapAsk(m, dorm, pv){
       + line(`26일에 유지 확인이 끝난 뒤 <b style="color:#ece6d2">남은 자리를 순번대로 배정</b>해요. 신청이 자리를 미리 차지하지는 않습니다.`)
       + line(`회비는 자리가 확정된 뒤(26일) <b style="color:#ece6d2">말일까지</b> 내면 됩니다.`)
     : line(`지금 활동 회원이에요. ${moNum}월 자리를 지키려면 <b style="color:#ece6d2">'활동'을 누르고 25일까지 회비를 납부</b>해 주세요.`)
-      + line(`둘 중 하나라도 안 하면 ${moNum}월은 자동 휴면이 됩니다.`);
+      + line(`회비를 '납부'로만 표시해도 활동으로 선택돼요. 25일까지 납부하지 않으면 ${moNum}월은 자동 휴면이 됩니다.`);
   const dryTag = capAskDry ? ` <span class="dues-badge" style="margin-left:6px">미리보기</span>` : '';
   const foot = capAskDry
     ? `<div style="display:flex;gap:8px;margin-top:10px">
@@ -1222,6 +1227,72 @@ async function capAskPreview(dorm){
   const me = PLAYERS.find(x => x.id === getMe()) || { gender: '남' };
   capAskM = m; capAskDry = true;
   renderCapAsk(m, !!dorm, capPreview(info, me));
+}
+
+/* ---------- 휴면 사유 구분 — 총괄 화면(운영 > 정원, 회비 > 휴면) (2026-12-26 총괄) ----------
+   '휴면을 직접 누른 사람'과 '아무것도 안 골라서 휴면이 된 사람'을 나눠 본다.
+     lapsed  = 선택 기록 없음 + 지난달엔 활동  → 무응답으로 휴면이 된(될) 사람
+     idle    = 선택 기록 없음 + 지난달에도 휴면 → 계속 휴면
+     chose   = 본인이 '휴면'을 누름 (cap_confirm state=dormant)
+     pending = '활동'을 눌렀지만 확정 명단에 없음 (미납·입금 미확인·복귀 대기)
+     admin   = 총괄이 정원 탭에서 휴면으로 바꿈 (result.adminSet, 또는 확정 시각 뒤에 생긴 휴면 기록)
+   근거: 발송기는 무응답자에게 cap_confirm 행을 만들지 않는다(2026-12·2027-01 실데이터 확인) → 행 없음 = 미선택.
+         확정 뒤엔 회원용 토글이 사라지므로, 확정 시각 뒤의 휴면 기록은 총괄 변경으로 본다. */
+const CAP_WHY = [
+  ['lapsed',  '미선택 (지난달 활동)',     'var(--gold)'],
+  ['pending', '활동 신청 · 명단 미포함',  'var(--coffee-2)'],
+  ['chose',   '휴면 직접 선택',           '#ece6d2'],
+  ['admin',   '총괄이 휴면으로 변경',     '#ece6d2'],
+  ['idle',    '미선택 (계속 휴면)',       'var(--muted)'],
+];
+function capPrevMonth(m){ const a = m.split('-').map(Number); const d = new Date(a[0], a[1] - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function capDormWhy(m, p){
+  if (!capOn(m)) return null;
+  const r = capResult(m), c = capConfirmOf(m, p.id);
+  if (r && r.adminSet && r.adminSet[String(p.id)] === 'd') return 'admin';
+  if (c && c.s === 'dormant') return (r && r.at && c.at > Date.parse(r.at)) ? 'admin' : 'chose';
+  if (c && c.s === 'active') return 'pending';
+  return isDormantFor(p, capPrevMonth(m)) ? 'idle' : 'lapsed';
+}
+// 휴면 명단을 사유별 묶음으로 — head(label, n, color, first) 와 row(p) 는 화면마다 다르다
+function capWhyGroups(m, list, head, row, firstUsed){
+  let out = '', first = !firstUsed;
+  CAP_WHY.forEach(w => {
+    const g = list.filter(p => capDormWhy(m, p) === w[0]);
+    if (!g.length) return;
+    out += head(w[1], g.length, w[2], first) + g.map(row).join(''); first = false;
+  });
+  return out;
+}
+
+/* ---------- 납부만 표시한 회원 → '활동' 자동 선택 (2026-12-26 총괄) ----------
+   신청 창(15일~확정 전)에 다음 달 회비를 '납부'로 표시했는데 활동/휴면을 고르지 않은 회원은
+   무응답으로 남아 26일 확정 때 자동 휴면이 됐다. 납부 표시 = 뛸 의사로 보고 '활동'을 대신 기록한다.
+   - 이미 활동·휴면을 고른 사람은 건드리지 않는다(휴면을 직접 고른 선택이 우선).
+   - 기록 내용은 '활동' 버튼을 누른 것과 같다: 유지 회원은 자리 확인 + 팀빌더 활동, 휴면 회원은 복귀 순번만.
+   - 납부를 다시 미납으로 돌려도 활동 선택은 그대로 둔다(홈 토글에 보이므로 본인이 휴면으로 바꿀 수 있다).
+   반환: false(해당 없음) | { rank }  — rank 는 복귀 신청일 때의 순번(유지 회원이면 null). */
+async function capAutoActiveOnPaid(memberId, month){
+  try {
+    if (!dormFeatureOn() || new Date().getDate() < 15) return false;
+    if (month !== statusMonth() || !capOn(month) || capResult(month)) return false;   // 신청 창의 다음 달만(확정 뒤엔 result가 정본)
+    const p = PLAYERS.find(x => x.id === memberId); if (!p) return false;
+    const st = p.status || 'active'; if (st === 'former' || st === 'friends') return false;
+    await loadCapConfirm(month);
+    if (capConfirmOf(month, memberId)) return false;                                  // 이미 고른 사람
+    if (!(await capRecordConfirm(month, memberId, 'active'))) return false;
+    if (isDormantFor(p, nowMonthStr())) {                                             // 복귀 = 순번만(팀빌더 미접촉) — capSetNext와 동일
+      let rn = null;
+      try { const info = capCompute(month, await fetchDues(month)); rn = (info.retRank && info.retRank[memberId]) || null; } catch(e){}
+      return { rank: rn, ret: true };
+    }
+    await setMyDormancy(memberId, month, false, true);
+    return { rank: null, ret: false };
+  } catch(e){ return false; }
+}
+function capAutoMsg(month, r){
+  const mo = parseInt(month.split('-')[1], 10);
+  return r.ret ? ` — ${mo}월 복귀 신청도 접수했어요${r.rank ? ` (순번 ${r.rank}번)` : ''}` : ` — ${mo}월 활동으로 선택했어요`;
 }
 
 // 홈 토글 진입점: 정원제 달이면 신청 기록 후 팀빌더 반영(정원 초과 복귀는 대기만 등록)
@@ -2574,7 +2645,8 @@ async function homeSetDue(memberId, month, paid){
   const m = ROSTER.find(x=>x.id===memberId);
   const ok = await setDuesPaid(month, memberId, paid, dueAmount(m?m.name:''));
   if (!ok) return;
-  toast(paid ? '납부로 표시했어요' : '미납으로 바꿨어요');
+  const auto = paid ? await capAutoActiveOnPaid(memberId, month) : false;   // 납부만 표시 → 활동 자동 선택
+  toast(paid ? ('납부로 표시했어요' + (auto ? capAutoMsg(month, auto) : '')) : '미납으로 바꿨어요');
   await rerender(renderHome);
   refreshNewBadges();
 }
@@ -4627,7 +4699,10 @@ async function renderDues() {
     const restD = dormantMembers.filter(m=>!qIds.has(m.id));
     if (restD.length) {
       dormCount += restD.length;
-      dormBody += gh('휴면', restD.length, 'var(--muted)', !dormBody) + restD.map(m => _dRow(m, `<span class="dues-badge" style="background:#555;color:#ddd">휴면</span>`, true)).join('');
+      const _dormRow = m => _dRow(m, `<span class="dues-badge" style="background:#555;color:#ddd">휴면</span>`, true);
+      dormBody += (admin && capOn(month))
+        ? capWhyGroups(month, restD, gh, _dormRow, !!dormBody)                     // 총괄: 직접 선택 / 미선택 구분
+        : gh('휴면', restD.length, 'var(--muted)', !dormBody) + restD.map(_dormRow).join('');
     }
     const _empty = `<p class="hint" style="margin:6px 0 0">없어요.</p>`;
     const TABS = [
@@ -4689,6 +4764,10 @@ async function toggleDue(memberId, currentlyPaid) {
   const m = ROSTER.find(x=>x.id===memberId);
   const ok = await setDuesPaid(duesMonth(), memberId, !currentlyPaid, dueAmount(m?m.name:''));
   if (!ok) return;
+  if (!currentlyPaid) {   // 납부만 표시 → 활동 자동 선택
+    const auto = await capAutoActiveOnPaid(memberId, duesMonth());
+    if (auto) toast((memberId === getMe() ? '납부로 표시했어요' : ((m && m.name) || '회원') + ' 납부 표시') + capAutoMsg(duesMonth(), auto));
+  }
   if (isAdmin() && memberId !== getMe()) {
     const t = await pushTpl('dues_change', {'월':parseInt(duesMonth().split('-')[1]),'상태':!currentlyPaid?'납부':'미납'});
     queuePush(memberId, t.title, t.body, '/member/#dues');
@@ -4735,7 +4814,8 @@ async function duesSaveDraft(){
     else {
       const ok = await setDuesPaid(mo, mid, st === 'paid', dueAmount(m?m.name:''));
       if(!ok) anyErr = true;
-      else if (mid !== getMe()) { const t = await pushTpl('dues_change', {'월':parseInt(mo.split('-')[1]),'상태':st==='paid'?'납부':'미납'}); queuePush(mid, t.title, t.body, '/member/#dues'); }
+      else if (st === 'paid') await capAutoActiveOnPaid(mid, mo);   // 납부만 표시 → 활동 자동 선택
+      if (ok && mid !== getMe()) { const t = await pushTpl('dues_change', {'월':parseInt(mo.split('-')[1]),'상태':st==='paid'?'납부':'미납'}); queuePush(mid, t.title, t.body, '/member/#dues'); }
     }
   }
   // 휴면: 팀빌더 명단에 해당 월 등록(roster에 쓰면 mergeTbMembers가 덮어쓰므로 팀빌더가 단일 출처)
@@ -5044,6 +5124,7 @@ async function renderOps() {
   const _capM = statusMonth();
   const _capR = capResult(_capM);
   const _capDues = (capOn(_capM) && _capR && opsTabSel === 'cap') ? await fetchDues(_capM) : [];
+  if (capOn(_capM) && _capR && opsTabSel === 'cap') { try { await loadCapConfirm(_capM); } catch(e){} }   // 휴면 사유 구분에 쓴다
   let secCap = '';
   if (!capOn(_capM)) {
     secCap = `<div class="empty" style="padding:18px 0">정원제 달이 아니에요.</div>`;
@@ -5071,8 +5152,8 @@ async function renderOps() {
       <input type="search" placeholder="이름 검색" oninput="capFilter(this.value)" style="width:100%;margin:0 0 12px">
       <div style="margin-bottom:6px"><b style="font-size:12px;color:#ece6d2">활동 ${_in.size}</b></div>
       ${_all.filter(p=>_in.has(p.id)).map(row).join('')}
-      <div style="margin:16px 0 6px"><b style="font-size:12px;color:#ece6d2">휴면 ${_all.length-_in.size}</b></div>
-      ${_all.filter(p=>!_in.has(p.id)).map(row).join('')}`;
+      <div style="margin:16px 0 0"><b style="font-size:12px;color:#ece6d2">휴면 ${_all.length-_in.size}</b></div>
+      ${capWhyGroups(_capM, _all.filter(p=>!_in.has(p.id)), (t, n, c) => `<div style="margin:10px 0 0;font-size:12px;font-weight:800;color:${c}">${t} <span class="cnt-tag">${n}</span></div>`, row)}`;
   }
 
   const secDues = `
@@ -5469,7 +5550,7 @@ async function saveTeamBuilder(data){
   catch(e){ return false; }
 }
 // 멤버 셀프: 해당 월 휴면 여부를 팀빌더 명단에 직접 반영
-async function setMyDormancy(memberId, month, dormant){
+async function setMyDormancy(memberId, month, dormant, quiet){   // quiet: 안내·홈 다시 그리기 생략(납부 표시에 따른 자동 선택용)
   if (!getMe() || (memberId !== getMe() && !isAdmin())) return;
   const tb = await fetchTeamBuilder();
   if (!tb || !Array.isArray(tb.players)) { toast('명단을 불러오지 못했어요.'); return; }
@@ -5489,6 +5570,7 @@ async function setMyDormancy(memberId, month, dormant){
   if (!(await saveTeamBuilder(tb))) { toast('저장 중 오류가 났어요.'); return; }
   await mergeTbMembers();
   await loadTbDormant();
+  if (quiet) return;
   toast(dormant ? '다음 달 휴면으로 신청했어요' : '다음 달 활동으로 신청했어요');
   await rerender(renderHome);
 }

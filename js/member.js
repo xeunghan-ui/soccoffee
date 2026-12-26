@@ -1237,7 +1237,9 @@ async function capAskPreview(dorm){
      pending = '활동'을 눌렀지만 확정 명단에 없음 (미납·입금 미확인·복귀 대기)
      admin   = 총괄이 정원 탭에서 휴면으로 바꿈 (result.adminSet, 또는 확정 시각 뒤에 생긴 휴면 기록)
    근거: 발송기는 무응답자에게 cap_confirm 행을 만들지 않는다(2026-12·2027-01 실데이터 확인) → 행 없음 = 미선택.
-         확정 뒤엔 회원용 토글이 사라지므로, 확정 시각 뒤의 휴면 기록은 총괄 변경으로 본다. */
+         26일 롤오버 뒤엔 회원용 토글이 사라지므로, 그 시각 뒤의 휴면 기록은 총괄 변경으로 본다(capClosedAt).
+   ⚠️ 발송기의 최종 확정(매월 5~14일)은 result 를 { active, finalized, at } 로 통째로 새로 쓴다 →
+      adminSet·adjustedAt 이 사라지고 at 도 확정 시각으로 바뀐다. 그래서 최종 확정 뒤엔 '전달 26일 0시'를 기준으로 삼는다. */
 const CAP_WHY = [
   ['lapsed',  '미선택 (지난달 활동)',     'var(--gold)'],
   ['pending', '활동 신청 · 명단 미포함',  'var(--coffee-2)'],
@@ -1246,11 +1248,17 @@ const CAP_WHY = [
   ['idle',    '미선택 (계속 휴면)',       'var(--muted)'],
 ];
 function capPrevMonth(m){ const a = m.split('-').map(Number); const d = new Date(a[0], a[1] - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+function capClosedAt(m){   // 회원이 직접 고를 수 있던 마지막 시각(= 26일 롤오버). 확정 전이면 아직 안 닫힘.
+  const r = capResult(m);
+  if (!r) return Infinity;
+  if (!r.finalized && r.at) return Date.parse(r.at) || Infinity;
+  const a = m.split('-').map(Number); return new Date(a[0], a[1] - 2, 26).getTime();
+}
 function capDormWhy(m, p){
   if (!capOn(m)) return null;
   const r = capResult(m), c = capConfirmOf(m, p.id);
   if (r && r.adminSet && r.adminSet[String(p.id)] === 'd') return 'admin';
-  if (c && c.s === 'dormant') return (r && r.at && c.at > Date.parse(r.at)) ? 'admin' : 'chose';
+  if (c && c.s === 'dormant') return (c.at > capClosedAt(m)) ? 'admin' : 'chose';
   if (c && c.s === 'active') return 'pending';
   return isDormantFor(p, capPrevMonth(m)) ? 'idle' : 'lapsed';
 }

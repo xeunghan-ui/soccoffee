@@ -1975,6 +1975,20 @@ async function saveSettings(patch) {
   }
   return true;
 }
+/* ---------- '미정' 응답 폐지 — 2027년 1월 세션부터 (2026-12-28 총괄) ----------
+   날짜가 MAYBE_END 이후인 세션은 참석/불참만 받는다.
+   - 버튼·집계 칸·명단에서 '미정'을 뺀다. 저장도 막는다(setAttendance).
+   - 이미 '미정'으로 저장돼 있던 응답(1월 세션은 12/15에 자동 등록돼 미리 누른 사람이 있다)은
+     읽을 때 걸러서 '미응답'으로 본다(fetchAttendance) → 본인에게 다시 응답하라고 뜬다. DB 행은 건드리지 않는다.
+     발송기의 '마감 전날 미응답·미정' 알림은 DB를 직접 읽으므로 그 사람에게도 그대로 간다.
+   - 12월까지의 세션은 예전처럼 '미정'이 보인다(기록 유지). */
+const MAYBE_END = '2027-01-01';
+function maybeOff(s){ const d = typeof s === 'string' ? s : ((s && s.date) || ''); return !!d && d >= MAYBE_END; }
+async function sessDateOf(sid){
+  sid = String(sid || '');
+  if (sid.indexOf('auto-') === 0) return sid.slice(5);
+  try { const x = (await getSessions()).find(v => String(v.id) === sid); return x ? (x.date || '') : ''; } catch(e){ return ''; }
+}
 /* ---------- 세션(여러 개) — club_settings.sessions 배열에 저장 ---------- */
 function todayStr() {
   const d = new Date();
@@ -2601,7 +2615,7 @@ function renderFaq() {
   const refs = [
     ['로그인 / PIN', ['이름 선택 + <b>PIN 4자리</b>', '첫 로그인 때 PIN 등록', '변경: 더보기 → 내 PIN 변경', '잊으면 운영진에 초기화 요청']],
     ['회원증', ['<b>더보기 &gt; 설정</b>에서 싸커피 회원증 열어 제휴 가게에 보여주기']],
-    ['참석 · 일정', ['홈/일정 탭에서 참석·불참·미정 선택', '홈에서 <b>미응답 일정 개수</b> 알림']],
+    ['참석 · 일정', [todayStr() >= MAYBE_END ? '홈/일정 탭에서 참석·불참 선택' : '홈/일정 탭에서 참석·불참·미정 선택', '홈에서 <b>미응답 일정 개수</b> 알림']],
     ['MVP · 성장 · 감사 투표', ['매월 <b>25일~말일</b> 진행', '1~24일: 지난달 결과 표시', '대상: 그 달 <b>활동 회원</b> · <b>친구·휴면 제외</b>', '세 부문 1표씩 · 제출 후 변경 불가', '감사한 분 부문은 수상·모범생 점수와 무관']],
     ['WHITE / BLACK 팀', ['경기 밸런스용 두 팀', '<b>팀 리그</b> 달: 감독(캡틴)이 팀원 선발', '팀 구분 켠 달엔 이름 옆 팀 표시']],
     ['카풀', ['운전자가 출발지 · 좌석 등록', '탑승자는 빈 좌석 눌러 신청', '지난 카풀은 접혀서 정리']],
@@ -2777,7 +2791,7 @@ async function renderHome() {
         ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.04em;margin-bottom:9px">${sessLabel} 참석</div><div style="font-size:12px;color:var(--muted);line-height:1.6">${capBlockMsg('cap-'+targetCapBlk, targetSessMonth)}</div></div>`
       : targetBlockedDues
         ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.04em;margin-bottom:9px">${sessLabel} 참석</div><div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:9px">${targetMoNum}월 회비를 납부해야 이 세션에 참석 신청할 수 있어요.</div><button class="btn accent" style="width:100%" onclick="switchTab('dues')">회비 납부하러 가기</button></div>`
-        : `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.04em;margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sessLabel} 참석</div><div style="display:flex;gap:6px">${qbtn('yes','참석','var(--win)','var(--cream)')}${qbtn('no','불참','var(--alert)','var(--cream)')}${qbtn('maybe','미정','var(--accent)','var(--bg)')}</div></div>`) : '';
+        : `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.04em;margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sessLabel} 참석</div><div style="display:flex;gap:6px">${qbtn('yes','참석','var(--win)','var(--cream)')}${qbtn('no','불참','var(--alert)','var(--cream)')}${maybeOff(targetSess) ? '' : qbtn('maybe','미정','var(--accent)','var(--bg)')}</div></div>`) : '';
     const upcomingHtml = myYes.length ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><div style="font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.04em;margin-bottom:4px">참석 예정 ${myYes.length}개</div>${myYes.map(s => `<div style="padding:5px 0;font-size:13px;color:var(--cream)"><div style="display:flex;align-items:center;gap:8px"><span style="color:var(--cream);font-size:7px;opacity:.7">●</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sessChipLabel(s))}</span><span style="margin-left:auto;flex-shrink:0;color:var(--muted);font-size:12px">${s.allDay?'하루 종일':(esc((s.time||'').slice(0,5))+(s.endTime?'–'+esc(s.endTime.slice(0,5)):''))}</span></div>${s.place ? `<div style="margin-left:17px;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.place)}</div>` : ''}</div>`).join('')}</div>` : '';
     const pendingHtml = pending.length ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><button onclick="openAtt('${pending[0].id}')" style="width:100%;text-align:left;cursor:pointer;font-family:inherit;border:none;background:transparent;padding:0;display:flex;align-items:center;justify-content:space-between;gap:10px"><span style="font-size:13px;font-weight:600;color:#ece6d2">미응답한 일정 ${pending.length}개</span><span style="font-size:12px;font-weight:800;color:var(--accent)">응답하기 →</span></button></div>` : '';
     const profileHtml = myProfile
@@ -2808,8 +2822,8 @@ async function renderHome() {
       <div class="where">${sessPlaceHtml(s)}</div>
       <div class="att-mini">
         ${isAdmin()
-          ? `<span><b>${c.yes+guestCountOf(s.id)}</b> 참석${guestCountOf(s.id)?` <span style="opacity:.7;font-size:.9em">(게스트 ${guestCountOf(s.id)})</span>`:''}</span><span><b>${c.no}</b> 불참</span><span><b>${c.maybe}</b> 미정</span><span style="opacity:.6">응답 ${c.responded}/${c.total}</span>`
-          : `<span><b>${c.yes+guestCountOf(s.id)}</b> 참석${guestCountOf(s.id)?` <span style="opacity:.7;font-size:.9em">(게스트 ${guestCountOf(s.id)})</span>`:''}</span><span><b>${c.maybe}</b> 미정</span>`}
+          ? `<span><b>${c.yes+guestCountOf(s.id)}</b> 참석${guestCountOf(s.id)?` <span style="opacity:.7;font-size:.9em">(게스트 ${guestCountOf(s.id)})</span>`:''}</span><span><b>${c.no}</b> 불참</span>${maybeOff(s) ? '' : `<span><b>${c.maybe}</b> 미정</span>`}<span style="opacity:.6">응답 ${c.responded}/${c.total}</span>`
+          : `<span><b>${c.yes+guestCountOf(s.id)}</b> 참석${guestCountOf(s.id)?` <span style="opacity:.7;font-size:.9em">(게스트 ${guestCountOf(s.id)})</span>`:''}</span>${maybeOff(s) ? '' : `<span><b>${c.maybe}</b> 미정</span>`}`}
         <span style="margin-left:auto"><a href="#" onclick="openAtt('${s.id}');return false;" style="color:var(--bg);text-decoration:underline">참석 체크 →</a></span>
       </div>
     </div>`;
@@ -4019,10 +4033,11 @@ async function fetchAttendance(sessionId) {
   if (USE_DB) {
     const { data, error } = await sb.from('attendance').select('member_id, status').eq('session_id', sessionId);
     if (error) { return []; }
-    return data;
+    return maybeOff(await sessDateOf(sessionId)) ? (data||[]).filter(x => x.status !== 'maybe') : data;   // 1월 세션부터 미정 = 미응답
   }
   let a=[]; try { a = JSON.parse(localStorage.getItem(ATT_STORE)) || []; } catch(e){}
-  return a.filter(x=>x.session_id===sessionId);
+  const _off = maybeOff(await sessDateOf(sessionId));
+  return a.filter(x=>x.session_id===sessionId && !(_off && x.status === 'maybe'));
 }
 // 최근 3개월 출석률(%): 팀빌더 sessions(과거 경기 기록) 기준. 가입 전·휴면 달은 분모에서 제외.
 function recent3Rate(tp, sessions) {
@@ -4075,6 +4090,7 @@ function monthsSince(iso) {
   return Math.max(0, m);
 }
 async function setAttendance(sessionId, memberId, status) {
+  if (status === 'maybe' && maybeOff(await sessDateOf(sessionId))) { toast("이 세션은 참석/불참만 고를 수 있어요"); return false; }
   if (USE_DB) {
     const { error } = await sb.from('attendance').upsert(
       { session_id:sessionId, member_id:memberId, status, updated_at:new Date().toISOString() },
@@ -4175,6 +4191,7 @@ async function renderAtt() {
   const admin = isAdmin();
   const month = potmMonth();
   // 참석 명단 = 세션 월 기준. 세션 속성 반영: allowDormant(휴면 포함) · duesOnly(회비 납부자만)
+  if (attFilter === 'maybe' && maybeOff(sess)) attFilter = 'yes';   // 미정 칸이 없는 세션으로 옮겨오면 참석 명단으로
   const sessMonth = (sess.date||'').slice(0,7);
   const [smY, smM] = sessMonth.split('-').map(Number);
   const sessMonthEnd = new Date(smY, smM, 0);
@@ -4275,7 +4292,7 @@ async function renderAtt() {
     }
   } else if (!closed) {
     const segDisabled = closed && !admin;
-    const seg = ['yes','no','maybe'].map(k=>{
+    const seg = ['yes','no','maybe'].filter(k => k !== 'maybe' || !maybeOff(sess)).map(k=>{
       const lbl = {yes:'참석',no:'불참',maybe:'미정'}[k];
       return segDisabled
         ? `<button class="${k} ${mine===k?'on':''}" disabled style="opacity:.5;cursor:default">${lbl}</button>`
@@ -4302,7 +4319,7 @@ async function renderAtt() {
       ? `<span class="st-set">`
         + `<button class="st yes ${s==='yes'?'on':''}" onclick="attDraftSet(${m.id},'yes')">참석</button>`
         + `<button class="st no ${s==='no'?'on':''}" onclick="attDraftSet(${m.id},'no')">불참</button>`
-        + `<button class="st maybe ${s==='maybe'?'on':''}" onclick="attDraftSet(${m.id},'maybe')">미정</button>`
+        + (maybeOff(sess) ? '' : `<button class="st maybe ${s==='maybe'?'on':''}" onclick="attDraftSet(${m.id},'maybe')">미정</button>`)
         + `</span>`
       : `<span class="st ${s}">${lbl}</span>`;
     return `<div class="att-row${dirty?' dirty':''}"><span class="js">${m.jersey!=null?m.jersey:''}</span><span class="nm">${esc(m.name)}${dirty?' <span class="dirty-dot">●</span>':''}</span>${st}</div>`;
@@ -4348,7 +4365,7 @@ async function renderAtt() {
     <div class="att-counts">
       <div class="att-cnt yes ${attFilter==='yes'?'sel':''}" onclick="setAttFilter('yes')"><div class="num" id="attYesNum">${yesM+gaCount}</div><div class="cap">참석</div></div>
       <div class="att-cnt no ${attFilter==='no'?'sel':''}" onclick="setAttFilter('no')"><div class="num">${no}</div><div class="cap">불참</div></div>
-      <div class="att-cnt maybe ${attFilter==='maybe'?'sel':''}" onclick="setAttFilter('maybe')"><div class="num">${maybe}</div><div class="cap">미정</div></div>
+      ${maybeOff(sess) ? '' : `<div class="att-cnt maybe ${attFilter==='maybe'?'sel':''}" onclick="setAttFilter('maybe')"><div class="num">${maybe}</div><div class="cap">미정</div></div>`}
       <div class="att-cnt none ${attFilter==='none'?'sel':''}" onclick="setAttFilter('none')"><div class="num">${none}</div><div class="cap">미응답</div></div>
       ${gaCount>0 ? `<div class="att-cnt guest ${attFilter==='guest'?'sel':''}" onclick="setAttFilter('guest')"><div class="num" id="attGuestNum" style="color:var(--win)">${gaCount}</div><div class="cap">게스트</div></div>` : ''}
     </div>
@@ -4418,7 +4435,7 @@ async function rerender(fn){ const y=window.scrollY; await fn(); window.scrollTo
 // 운영진: 명단에서 다른 멤버 참석을 직접 변경(미응답→참석→미정→불참→미응답 순환, 마감 무관)
 async function adminCycleAtt(memberId, cur){
   if(!isAdmin() || !attSessionId) return;
-  const order=['none','yes','maybe','no'];
+  const order = maybeOff(await sessDateOf(attSessionId)) ? ['none','yes','no'] : ['none','yes','maybe','no'];
   const next=order[(order.indexOf(cur)+1)%order.length];
   const ok = next==='none'
     ? await clearAttendance(attSessionId, memberId)
@@ -5351,7 +5368,7 @@ async function opsSessResp(sid){
   let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
   h.innerHTML = `<div class="mm-back" onclick="if(event.target===this)closeMemberCard()"><div class="mm-box">
     <div class="mm-head"><div><div class="mm-name">${fmtSessionDate(s.date,s.time,s.endTime,s.allDay,s.endDate)}</div><div class="hint" style="margin:2px 0 0">${s.label?esc(s.label)+' · ':''}응답 명단${sessionEnded(s)?' · 지난 세션':''}</div></div><button class="mm-x" onclick="closeMemberCard()">×</button></div>
-    ${grp('참석', by('yes'), 'var(--green)')}${grp('미정', by('maybe'), 'var(--gold)')}${grp('불참', by('no'), '#e08a76')}${grp('미응답', none, 'var(--muted)')}
+    ${grp('참석', by('yes'), 'var(--green)')}${maybeOff(s) ? '' : grp('미정', by('maybe'), 'var(--gold)')}${grp('불참', by('no'), '#e08a76')}${grp('미응답', none, 'var(--muted)')}
     <div class="hint" style="margin:12px 0 0;line-height:1.6">'신청' 기준이에요. 실제 출석은 팀빌더 세션 기록이 기준입니다.${s.allowDormant?'':' 미응답은 그 달 활동 회원 중 응답하지 않은 사람.'}</div>
   </div></div>`;
 }
@@ -5633,9 +5650,10 @@ async function getNoRespStats(){
     const today = todayStr();
     const ss = (st.sessions||[]).filter(s => s && s.date && s.id && ((s.deadline || s.date) < today));
     if (!ss.length) return _noRespCache;
-    const { data } = await sb.from('attendance').select('session_id, member_id').in('session_id', ss.map(s=>s.id));
+    const { data } = await sb.from('attendance').select('session_id, member_id, status').in('session_id', ss.map(s=>s.id));
     const resp = {};
-    (data||[]).forEach(r => { (resp[r.session_id] = resp[r.session_id] || new Set()).add(r.member_id); });
+    const _offIds = new Set(ss.filter(maybeOff).map(s => s.id));   // 1월 세션부터 미정 = 미응답
+    (data||[]).forEach(r => { if (r.status === 'maybe' && _offIds.has(r.session_id)) return; (resp[r.session_id] = resp[r.session_id] || new Set()).add(r.member_id); });
     _noRespCache = { sess: ss, resp };
   } catch(e) {}
   return _noRespCache;

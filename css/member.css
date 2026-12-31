@@ -1150,3 +1150,38 @@
   .wr-share-i .btn { width: 100%; padding: 10px 6px; }
   .wr-thumb { aspect-ratio: 4 / 5; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--deep); display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: var(--muted); }
   .wr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* 결산 — 베스트 팀(2026-12-31) */
+  .wr-tabs .more-tab { white-space: nowrap; padding-left: 2px; padding-right: 2px; min-width: 0; letter-spacing: -.3px; }
+  .wr-bt-pitch { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--deep); overflow: hidden; }
+  .wr-bt-row { display: flex; justify-content: center; gap: 8px; }
+  .wr-bt-row.n2 { justify-content: space-between; }
+  .wr-bt-row .wr-bt-slot { flex: 0 0 31%; }
+  .wr-bt-fm { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .wr-bt-fml { font-size: 13px; font-weight: 800; color: var(--text); }
+  .wr-bt-fml small { display: block; margin-top: 1px; font-size: 10.5px; font-weight: 500; color: var(--muted); }
+  .wr-bt-fmb { display: flex; gap: 6px; flex-shrink: 0; }
+  .wr-bt-fmb button { padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: .02em; cursor: pointer; }
+  .wr-bt-fmb button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .wr-bt-pitch::before { content: ""; position: absolute; left: 50%; top: -46px; width: 92px; height: 92px; margin-left: -46px; border: 1px solid var(--line); border-radius: 50%; }
+  .wr-bt-pitch::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: -1px; height: 96px; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; }
+  .wr-bt-slot { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 60px; padding: 8px 4px; border-radius: 12px; border: 1px dashed var(--line); background: var(--card); color: var(--muted); font-family: inherit; }
+  button.wr-bt-slot { cursor: pointer; }
+  .wr-bt-slot.on { border-style: solid; border-color: var(--accent); }
+  .wr-bt-pos { font-size: 10.5px; font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+  .wr-bt-nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .wr-bt-slot.on .wr-bt-nm { font-weight: 800; color: var(--text); }
+  .wr-bt-v { font-size: 10.5px; font-weight: 700; color: var(--gold); }
+  .wr-bt-fl { margin: 14px 2px 6px; font-size: 12px; font-weight: 800; color: var(--muted); }
+  .wr-bt-f { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wr-bt-st { margin-top: 12px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+  .wr-bt-st.warn { color: var(--gold); }
+  .wr-bt-act { display: flex; gap: 8px; margin-top: 10px; }
+  .wr-bt-act .btn { flex: 1; } .wr-bt-act .btn.ghost { flex: 0 0 auto; }
+  .wr-bt-back { align-items: flex-start; padding-top: calc(env(safe-area-inset-top, 0px) + 18px); }
+  .wr-bt-q { display: block; width: 100%; box-sizing: border-box; margin: 10px 0 8px; }
+  .wr-bt-list { max-height: 38vh; overflow-y: auto; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--line); }
+  .wr-bt-opt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 4px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font-family: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
+  .wr-bt-opt.on .nm { color: var(--gold); }
+  .wr-bt-opt .g { flex: 0 0 auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 10.5px; font-weight: 800; color: var(--muted); }
+  .wr-bt-opt .at { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .wr-bt-cfg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--text); }

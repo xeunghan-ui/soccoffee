@@ -21,7 +21,7 @@ let _wrapFiles = {};   // { club: {file,url}, me: {file,url} } — 공유 버튼
 function wrapHomeBanner(){
   const t = new Date(); const d = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
   if (d < WRAP_SHOW_FROM || d > WRAP_SHOW_TO) return '';
-  return `<button type="button" class="wr-banner" onclick="switchTab('wrap')"><span class="wr-banner-y">${WRAP_YEAR}</span><span class="wr-banner-t">싸커피 결산<small>올해 기록 · 롤링 페이퍼 · 공유</small></span><span class="wr-banner-a">→</span></button>`;
+  return `<button type="button" class="wr-banner" onclick="switchTab('wrap')"><span class="wr-banner-y">${WRAP_YEAR}</span><span class="wr-banner-t">싸커피 결산<small>올해 기록 · 롤링 페이퍼 · 베스트 팀</small></span><span class="wr-banner-a">→</span></button>`;
 }
 
 async function wrapLoad(){
@@ -194,6 +194,7 @@ async function renderWrap(){
         ${me ? `<button type="button" class="more-tab ${_wrapTab === 'me' ? 'on' : ''}" onclick="wrapSetTab('me')">나의 결산</button>` : ''}
         <button type="button" class="more-tab ${_wrapTab === 'all' ? 'on' : ''}" onclick="wrapSetTab('all')">전체 결산</button>
         <button type="button" class="more-tab ${_wrapTab === 'rp' ? 'on' : ''}" onclick="wrapSetTab('rp')">롤링 페이퍼</button>
+        <button type="button" class="more-tab ${_wrapTab === 'bt' ? 'on' : ''}" onclick="wrapSetTab('bt')">베스트 팀</button>
       </div>
       ${(showAll || (me && _wrapTab === 'me')) ? `<div class="wr-secnav">${(showAll ? secs : secsMe).map(([k, l]) => `<button type="button" class="wr-sec-btn" data-sec="${k}" onclick="wrapGo('${k}')">${l}</button>`).join('')}</div>` : ''}
     </div>`;
@@ -332,7 +333,9 @@ async function renderWrap(){
     </div>`;
   let rpHtml = '';
   if (_wrapTab === 'rp') { try { await wrapRpLoad(); } catch(e){ _wrapRp = null; } rpHtml = wrapRpHtml(); }
-  el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : _wrapTab === 'rp' ? rpHtml : allHtml);
+  let btHtml = '';
+  if (_wrapTab === 'bt') { try { await wrapBtLoad(); } catch(e){ _wrapBt = null; } btHtml = `<div id="wrBt">${wrapBtHtml()}</div>`; }
+  el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : _wrapTab === 'rp' ? rpHtml : _wrapTab === 'bt' ? btHtml : allHtml);
   wrapStickWatch();
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
 }
@@ -540,6 +543,288 @@ async function wrapRpDel(id){
     if (x.re) _wrapRpC[x.re] = (_wrapRpC[x.re] || []).filter(v => v.id !== id); else _wrapRp = _wrapRp.filter(v => v.id !== id);
     redraw(); toast('지웠어요');
   } catch(e){ redraw(); toast('지우지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
+}
+/* ---------- 2026 베스트 팀 — 회원이 뽑는 올해의 7명 (2026-12-31 총괄 요청) ----------
+   · 각자 고르는 것: 포메이션(수비-미들-공격: 1-2-1 · 1-1-2 · 2-1-1) + 선발 5(키퍼 1 · 필드 4, 성별 무관) + 여자 2명.
+     본인은 못 넣고, 한 사람은 한 자리만.
+   · 필드 4자리는 o0~o3 — 뒤(수비)에서 앞(공격)으로, 같은 줄은 왼쪽→오른쪽 순서. 어느 자리가 어느 줄인지는 포메이션이 정한다
+     (1-2-1: 수비 / 왼쪽 미들 · 오른쪽 미들 / 공격). 포메이션을 바꿔도 고른 사람은 그 순서대로 남는다.
+   · 선발 5명이 남자로만 채워지는 쏠림을 줄이려고 '선발에 여자 1명 이상' 규칙을 둔다(총괄이 끌 수 있음: bestTeam.minF).
+   · 후보 = 그해 풋살을 한 번이라도 뛴 회원(친구 제외). 이름 일부나 초성(ㅂㅅㅎ)으로 찾는다.
+   · 저장: club_settings 에 회원마다 한 줄(id = bt2026_<회원 id>) — 자기 줄만 고치므로 서로 덮어쓰지 않는다(롤링 페이퍼와 같은 방식).
+   · 집계는 총괄만 본다. 총괄이 '공개'를 켜면 그때 모두에게 최종 팀이 보인다. 누가 누구를 뽑았는지는 어느 화면에도 표시하지 않는다.
+   · 운영값(공개·마감·여자 규칙)은 current.bestTeam — 총괄만 쓴다(이 탭 아래 '총괄 전용'에서 바꾼다). */
+const WRAP_BT_PREFIX = `bt${WRAP_YEAR}_`;
+const WRAP_BT_FORMS = [['121', [1, 2, 1]], ['112', [1, 1, 2]], ['211', [2, 1, 1]]];   // 수비-미들-공격 인원(키퍼 제외 4명)
+const WRAP_BT_LINES = [['d', '수비'], ['m', '미들'], ['a', '공격']];
+const WRAP_BT_OUT = ['o0', 'o1', 'o2', 'o3'];
+const WRAP_BT_WS = ['w1', 'w2'];
+const WRAP_BT_START = ['gk'].concat(WRAP_BT_OUT), WRAP_BT_KEYS = WRAP_BT_START.concat(WRAP_BT_WS);
+const WRAP_BT_CFG0 = { reveal: false, closed: false, minF: 1 };
+let _wrapBt = null, _wrapBtBusy = false, _wrapBtSlot = null;
+function wrapBtFormOf(f){ const x = WRAP_BT_FORMS.find(v => v[0] === f); return x ? x[1] : null; }
+function wrapBtFormLabel(f){ return String(f || '').split('').join('-'); }
+// 포메이션 → 자리 7개의 { k, line, side, label }. 포메이션을 아직 안 골랐으면 1-2-1 모양으로 보여 준다.
+function wrapBtSlots(form){
+  const n = wrapBtFormOf(form) || wrapBtFormOf('121'), out = [{ k: 'gk', line: 'gk', side: '', label: '키퍼' }]; let i = 0;
+  WRAP_BT_LINES.forEach(([ln, lbl], li) => { for (let j = 0; j < n[li]; j++) out.push({ k: WRAP_BT_OUT[i++], line: ln, side: n[li] === 2 ? (j ? 'r' : 'l') : '', label: n[li] === 2 ? `${j ? '오른쪽' : '왼쪽'} ${lbl}` : lbl }); });
+  WRAP_BT_WS.forEach(k => out.push({ k, line: 'w', side: '', label: '여자' }));
+  return out;
+}
+
+// 이름 찾기 — 이름 일부("승한") · 초성("ㅂㅅㅎ") · 섞어 쓰기("박ㅅ") 모두 된다.
+// 한글은 입력 도중 글자가 계속 바뀌므로(박 → 밗 → 박스 → 박승) 마지막 글자는 '치는 중'으로 보고 느슨하게 맞춘다.
+const WRAP_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const WRAP_JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+const WRAP_JONG2 = { 'ㄳ': 'ㄱㅅ', 'ㄵ': 'ㄴㅈ', 'ㄶ': 'ㄴㅎ', 'ㄺ': 'ㄹㄱ', 'ㄻ': 'ㄹㅁ', 'ㄼ': 'ㄹㅂ', 'ㄽ': 'ㄹㅅ', 'ㄾ': 'ㄹㅌ', 'ㄿ': 'ㄹㅍ', 'ㅀ': 'ㄹㅎ', 'ㅄ': 'ㅂㅅ' };
+function wrapHan(ch){ const c = ch.charCodeAt(0) - 0xAC00; return (c >= 0 && c <= 11171) ? { cho: Math.floor(c / 588), jung: Math.floor((c % 588) / 28), jong: c % 28 } : null; }
+function wrapHanMake(cho, jung, jong){ return String.fromCharCode(0xAC00 + cho * 588 + jung * 28 + jong); }
+function wrapNameMatch(name, q){
+  const n = String(name || '').replace(/\s+/g, '').toLowerCase(), k = String(q || '').replace(/\s+/g, '').toLowerCase();
+  if (!k) return true;
+  const one = (a, b, last) => { if (a === b) return true; const hb = wrapHan(b); if (!hb) return false;
+    if (WRAP_CHO.includes(a)) return WRAP_CHO[hb.cho] === a;                                   // 초성만 친 글자
+    const ha = wrapHan(a); return !!(last && ha && ha.jong === 0 && ha.cho === hb.cho && ha.jung === hb.jung); };   // 받침을 아직 안 친 마지막 글자
+  const hit = kk => { for (let i = 0; i + kk.length <= n.length; i++) { let ok = true;
+      for (let j = 0; j < kk.length; j++) { if (!one(kk[j], n[i + j], j === kk.length - 1)) { ok = false; break; } }
+      if (ok) return true; } return false; };
+  if (hit(k)) return true;
+  const h = wrapHan(k[k.length - 1]);                                                        // 마지막 글자의 받침이 사실은 다음 글자의 첫소리인 경우(밗 = 박 + ㅅ, 밧 = 바 + ㅅ)
+  if (h && h.jong) { const j = WRAP_JONG[h.jong], two = WRAP_JONG2[j];
+    const alt = two ? wrapHanMake(h.cho, h.jung, WRAP_JONG.indexOf(two[0])) + two[1] : (WRAP_CHO.includes(j) ? wrapHanMake(h.cho, h.jung, 0) + j : '');
+    if (alt && hit(k.slice(0, -1) + alt)) return true; }
+  return false;
+}
+
+async function wrapBtLoad(){
+  const me = getMe();
+  if (!_wrapBt) {
+    const tb = await fetchTeamBuilder();
+    if (!tb || !Array.isArray(tb.players)) throw new Error('teambuilder');
+    const cnt = {};
+    (tb.sessions || []).forEach(s => { if (!s || !s.date || !s.date.startsWith(WRAP_YEAR) || (s.type || '풋살') !== '풋살') return; (s.attendees || []).forEach(id => { cnt[id] = (cnt[id] || 0) + 1; }); });
+    const pool = tb.players.filter(p => typeof p.id === 'number' && (p.status || 'active') !== 'friends' && cnt[p.id])
+      .map(p => ({ id: p.id, name: p.name, g: capGender(p), n: cnt[p.id] })).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    const meP = me != null ? tb.players.find(p => p.id === me) : null;
+    _wrapBt = { pool, byId: Object.fromEntries(pool.map(p => [p.id, p])), canVote: !!(meP && (meP.status || 'active') !== 'friends'),
+      draft: {}, form: null, saved: null, savedForm: null, savedAt: null, rows: null, mineLoaded: false, cfg: Object.assign({}, WRAP_BT_CFG0) };
+  }
+  const b = _wrapBt;
+  try { const st = await fetchSettings(); b.cfg = Object.assign({}, WRAP_BT_CFG0, (st && st.bestTeam) || {}); } catch(e){}
+  if (me != null && !b.mineLoaded) {   // 내 팀은 처음 한 번만 읽는다 — 탭을 오가도 고치던 내용이 유지되게
+    const { data, error } = await sb.from('club_settings').select('id,data').eq('id', WRAP_BT_PREFIX + me).maybeSingle();
+    if (error) throw error;
+    const r = data ? wrapBtParse(data) : null;
+    if (r) { b.saved = r.pick; b.savedForm = r.form; b.savedAt = r.at; b.draft = Object.assign({}, r.pick); b.form = r.form; }
+    b.mineLoaded = true;
+  }
+  b.rows = null;
+  if (isAdmin() || b.cfg.reveal) {     // 집계는 총괄, 또는 공개된 뒤에만 읽는다
+    let rows = [];
+    for (let from = 0; from < 5000; from += 1000) {
+      const { data, error } = await sb.from('club_settings').select('id,data').like('id', WRAP_BT_PREFIX + '%').order('id').range(from, from + 999);
+      if (error) throw error;
+      rows = rows.concat(data || []); if (!data || data.length < 1000) break;
+    }
+    b.rows = rows.map(wrapBtParse).filter(Boolean);
+  }
+  return b;
+}
+// 저장된 줄 → { from, form, pick, at }. 형식·규칙에 안 맞는 줄은 null(집계에서 뺀다 — 누구나 쓸 수 있는 테이블이라 걸러서 읽는다)
+function wrapBtParse(r){
+  const d = r && r.data; if (!d || d.kind !== 'bt' || typeof d.from !== 'number' || r.id !== WRAP_BT_PREFIX + d.from || !wrapBtFormOf(d.form) || !d.pick || typeof d.pick !== 'object') return null;
+  const pick = {};
+  for (const k of WRAP_BT_KEYS) { const v = d.pick[k]; if (typeof v !== 'number' || !_wrapBt.byId[v] || v === d.from) return null; pick[k] = v; }
+  if (new Set(Object.values(pick)).size !== WRAP_BT_KEYS.length) return null;
+  if (WRAP_BT_WS.some(k => _wrapBt.byId[pick[k]].g !== '여')) return null;
+  return { from: d.from, form: d.form, pick, at: typeof d.at === 'string' ? d.at : null };
+}
+// 저장할 수 있는 상태인지 — 문제가 있으면 안내 문구, 없으면 ''
+function wrapBtCheck(pick, form, me){
+  const b = _wrapBt, ids = WRAP_BT_KEYS.map(k => pick[k]);
+  if (!wrapBtFormOf(form)) return '포메이션을 골라 주세요';
+  const left = ids.filter(v => v == null).length;
+  if (left) return `${left}자리가 비어 있어요`;
+  if (new Set(ids).size !== ids.length) return '같은 사람이 두 자리에 있어요';
+  if (ids.some(id => id === me || !b.byId[id])) return '고를 수 없는 사람이 들어 있어요';
+  if (WRAP_BT_WS.some(k => b.byId[pick[k]].g !== '여')) return '여자 2명 자리에는 여자 회원만 넣을 수 있어요';
+  const minF = Number(b.cfg.minF) || 0;
+  if (minF && WRAP_BT_START.filter(k => b.byId[pick[k]].g === '여').length < minF) return `선발 5명 안에 여자 회원이 ${minF}명 이상 있어야 해요`;
+  return '';
+}
+// 집계 — 포메이션은 가장 많이 고른 것(동률이면 1-2-1 · 1-1-2 · 2-1-1 순). 사람은 '줄'(키퍼·수비·미들·공격)별 득표로 센다:
+// 누가 어떤 포메이션으로 뽑았든 수비 자리에 넣었으면 수비 1표. 득표가 많은 (줄, 사람)부터 그 포메이션의 인원만큼 채우고, 한 사람은 한 자리만.
+// 두 명인 줄의 왼쪽·오른쪽은 그 사람이 어느 쪽으로 더 많이 뽑혔는지로 정한다. 여자 2명은 선발에 든 사람을 빼고 뽑는다. 동률은 전체 득표 → 이름순.
+function wrapBtTally(rows){
+  const b = _wrapBt, line = { gk: {}, d: {}, m: {}, a: {} }, side = {}, w = {}, tot = {}, forms = {};
+  WRAP_BT_FORMS.forEach(([f]) => { forms[f] = 0; });
+  rows.forEach(r => {
+    forms[r.form]++;
+    wrapBtSlots(r.form).forEach(s => { const id = r.pick[s.k]; tot[id] = (tot[id] || 0) + 1;
+      if (s.line === 'w') { w[id] = (w[id] || 0) + 1; return; }
+      line[s.line][id] = (line[s.line][id] || 0) + 1;
+      if (s.side) { const sv = (side[s.line + id] = side[s.line + id] || { l: 0, r: 0 }); sv[s.side]++; } });
+  });
+  const form = WRAP_BT_FORMS.map(([f]) => f).sort((x, y) => forms[y] - forms[x])[0];   // sort 는 순서를 지키므로 동률이면 앞의 것
+  const cmp = (x, y) => y.v - x.v || tot[y.id] - tot[x.id] || b.byId[x.id].name.localeCompare(b.byId[y.id].name, 'ko');
+  const rank = map => Object.keys(map).map(id => ({ id: Number(id), v: map[id] })).sort(cmp);
+  const lineRank = {}; Object.keys(line).forEach(ln => { lineRank[ln] = rank(line[ln]); });
+  const wRank = rank(w);
+  const n = wrapBtFormOf(form), cap = { gk: 1, d: n[0], m: n[1], a: n[2] }, got = { gk: [], d: [], m: [], a: [] }, used = new Set();
+  const cand = []; Object.keys(lineRank).forEach(ln => lineRank[ln].forEach(x => cand.push({ ln, id: x.id, v: x.v })));
+  cand.sort(cmp).forEach(c => { if (got[c.ln].length >= cap[c.ln] || used.has(c.id)) return; got[c.ln].push(c); used.add(c.id); });
+  const team = {}, votes = {};
+  Object.keys(got).forEach(ln => {
+    const slots = wrapBtSlots(form).filter(s => s.line === ln); let ps = got[ln].slice();
+    if (ps.length === 2) { const lean = c => { const sv = side[ln + c.id] || { l: 0, r: 0 }; return sv.l - sv.r; }; if (lean(ps[1]) > lean(ps[0])) ps.reverse(); }
+    slots.forEach((s, i) => { team[s.k] = ps[i] ? ps[i].id : null; votes[s.k] = ps[i] ? ps[i].v : 0; });
+  });
+  const ws = wRank.filter(x => !used.has(x.id)).slice(0, WRAP_BT_WS.length);
+  WRAP_BT_WS.forEach((k, i) => { team[k] = ws[i] ? ws[i].id : null; votes[k] = ws[i] ? ws[i].v : 0; });
+  return { n: rows.length, forms, form, lineRank, wRank, team, votes, startF: WRAP_BT_START.filter(k => team[k] != null && b.byId[team[k]].g === '여').length };
+}
+// 경기장 그림(위가 공격) — edit: 눌러서 고르는 버튼 / votes: 자리 밑에 득표 수(총괄 집계용)
+function wrapBtPitchHtml(pick, form, o){
+  o = o || {}; const b = _wrapBt, all = wrapBtSlots(form);
+  const slot = s => { const id = pick[s.k], p = id != null ? b.byId[id] : null;
+    const inner = `<span class="wr-bt-pos">${s.label}</span><span class="wr-bt-nm">${p ? esc(p.name) : (o.edit ? '선택' : '—')}</span>${o.votes && p ? `<span class="wr-bt-v">${o.votes[s.k]}표</span>` : ''}`;
+    return o.edit ? `<button type="button" class="wr-bt-slot ${s.k}${p ? ' on' : ''}" onclick="wrapBtPick('${s.k}')">${inner}</button>` : `<div class="wr-bt-slot ${s.k}${p ? ' on' : ''}">${inner}</div>`; };
+  const row = ln => { const ss = all.filter(s => s.line === ln); return `<div class="wr-bt-row n${ss.length}">${ss.map(slot).join('')}</div>`; };
+  return `<div class="wr-bt-pitch">${row('a')}${row('m')}${row('d')}${row('gk')}</div>
+    <div class="wr-bt-fl">여자 2명</div>
+    <div class="wr-bt-f">${all.filter(s => s.line === 'w').map(slot).join('')}</div>`;
+}
+function wrapBtDirty(){ const b = _wrapBt; return (b.form || null) !== (b.savedForm || null) || WRAP_BT_KEYS.some(k => (b.draft[k] == null ? null : b.draft[k]) !== (b.saved && b.saved[k] != null ? b.saved[k] : null)); }
+function wrapBtHtml(){
+  const b = _wrapBt, me = getMe();
+  if (!b) return `<div class="card"><div class="empty">베스트 팀을 불러오지 못했어요.</div></div>`;
+  const tal = b.rows ? wrapBtTally(b.rows) : null, minF = Number(b.cfg.minF) || 0;
+  let h = '';
+  if (b.cfg.reveal && tal && tal.n) h += `
+    <div class="section-title">멤버들이 뽑은 ${WRAP_YEAR} 베스트 팀</div>
+    <div class="card">${wrapBtPitchHtml(tal.team, tal.form)}<div class="wr-bt-st">포메이션 ${wrapBtFormLabel(tal.form)} · ${tal.n}명이 뽑았어요.</div></div>`;
+  h += `
+    <div class="section-title">나의 ${WRAP_YEAR} 베스트 팀${wrapQ('bt')}</div>
+    <div class="wr-tip hidden" id="wrTip-bt">좋아하는 포메이션(수비-미들-공격)을 고르고, 키퍼와 필드 4명, 여자 2명 — 모두 7명을 뽑아요.${minF ? ` 선발 5명 안에 여자 회원이 ${minF}명 이상 있어야 해요.` : ''} 본인은 넣을 수 없고, 한 사람은 한 자리만 맡아요. 후보는 올해 풋살을 한 번이라도 뛴 회원이에요. 누가 누구를 뽑았는지는 어디에도 표시하지 않고, 결과는 나중에 한꺼번에 공개해요.</div>`;
+  if (me == null || !b.canVote) h += `<div class="card"><div class="hint" style="margin:0">${me == null ? '로그인하면 베스트 팀을 뽑을 수 있어요.' : '회원만 뽑을 수 있어요.'}</div></div>`;
+  else if (b.cfg.closed) h += `<div class="card">${b.saved ? wrapBtPitchHtml(b.saved, b.savedForm) + `<div class="wr-bt-st">마감됐어요. 내가 뽑은 팀이에요 · 포메이션 ${wrapBtFormLabel(b.savedForm)}</div>` : `<div class="hint" style="margin:0">마감됐어요. 뽑은 팀이 없어요.</div>`}</div>`;
+  else {
+    const err = wrapBtCheck(b.draft, b.form, me), dirty = wrapBtDirty(), touched = !!b.form || WRAP_BT_KEYS.some(k => b.draft[k] != null);
+    const st = err ? (touched ? err : '포메이션을 고르고, 자리를 눌러 이름이나 초성으로 찾아 넣어 주세요.')
+      : dirty ? (b.saved ? '바뀐 내용이 있어요. 저장을 눌러야 반영돼요.' : '다 골랐어요. 저장을 눌러 주세요.') : '저장됐어요. 마감 전까지 바꿀 수 있어요.';
+    h += `<div class="card">
+      <div class="wr-bt-fm"><span class="wr-bt-fml">포메이션<small>수비-미들-공격</small></span><span class="wr-bt-fmb">${WRAP_BT_FORMS.map(([f]) => `<button type="button" class="${b.form === f ? 'on' : ''}" onclick="wrapBtForm('${f}')">${wrapBtFormLabel(f)}</button>`).join('')}</span></div>
+      ${wrapBtPitchHtml(b.draft, b.form, { edit: true })}
+      <div class="wr-bt-st${!err && dirty ? ' warn' : ''}">${st}</div>
+      <div class="wr-bt-act">
+        <button type="button" class="btn" ${(err || !dirty || _wrapBtBusy) ? 'disabled' : ''} onclick="wrapBtSave()">${_wrapBtBusy ? '저장 중…' : (b.saved && !dirty ? '저장됨' : '저장')}</button>
+        ${dirty && b.saved ? `<button type="button" class="btn ghost sm" onclick="wrapBtReset()">되돌리기</button>` : ''}
+      </div></div>`;
+  }
+  if (isAdmin()) h += wrapBtAdminHtml(tal);
+  return h;
+}
+function wrapBtRefresh(){ const el = document.getElementById('wrBt'); if (el) el.innerHTML = wrapBtHtml(); }
+function wrapBtReset(){ const b = _wrapBt; if (!b) return; b.draft = Object.assign({}, b.saved || {}); b.form = b.savedForm || null; wrapBtRefresh(); }
+// 포메이션 고르기 — 고른 사람은 뒤→앞, 왼쪽→오른쪽 순서 그대로 새 모양에 놓인다
+function wrapBtForm(f){ const b = _wrapBt; if (!b || b.cfg.closed || _wrapBtBusy || !wrapBtFormOf(f)) return; b.form = f; wrapBtRefresh(); }
+// 자리 고르기 창 — 화면 위쪽에 띄운다(키보드가 올라와도 목록이 가리지 않게)
+function wrapBtPick(k){
+  const b = _wrapBt; if (!b || b.cfg.closed || _wrapBtBusy || !WRAP_BT_KEYS.includes(k)) return;
+  _wrapBtSlot = k;
+  const lbl = wrapBtSlots(b.form).find(s => s.k === k).label, isW = k[0] === 'w';
+  let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
+  h.innerHTML = `<div class="mm-back wr-bt-back" onclick="if(event.target===this)wrapBtPickClose()"><div class="mm-box">
+      <div class="mm-head"><div><div class="mm-name">${lbl} 고르기</div><div class="hint" style="margin:2px 0 0">${isW ? '여자 회원만 나와요.' : '성별 상관없이 고를 수 있어요.'}</div></div><button type="button" class="mm-x" onclick="wrapBtPickClose()">×</button></div>
+      <input type="search" id="wrBtQ" class="wr-bt-q" placeholder="이름 또는 초성 (예: ㅂㅅㅎ)" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" oninput="wrapBtFilter()">
+      <div id="wrBtList" class="wr-bt-list"></div>
+      ${b.draft[k] != null ? `<button type="button" class="btn ghost sm" style="width:100%;margin-top:10px" onclick="wrapBtSet('${k}',null)">이 자리 비우기</button>` : ''}
+    </div></div>`;
+  wrapBtFilter();
+  const q = document.getElementById('wrBtQ'); if (q) { try { q.focus(); } catch(e){} }
+}
+function wrapBtPickClose(){ _wrapBtSlot = null; closeMemberCard(); }
+function wrapBtFilter(){
+  const b = _wrapBt, k = _wrapBtSlot, box = document.getElementById('wrBtList'); if (!b || !k || !box) return;
+  const qEl = document.getElementById('wrBtQ'), q = qEl ? qEl.value : '', me = getMe(), isW = k[0] === 'w';
+  const where = {}; wrapBtSlots(b.form).forEach(s => { if (b.draft[s.k] != null) where[b.draft[s.k]] = s; });
+  const qn = q.replace(/\s+/g, '').length;
+  const head = p => qn && wrapNameMatch(p.name.replace(/\s+/g, '').slice(0, qn + 1), q) && wrapNameMatch(p.name.replace(/\s+/g, '').slice(0, 1), q.replace(/\s+/g, '').slice(0, 1)) ? 0 : 1;   // 이름 첫머리부터 맞는 사람을 위로
+  const list = b.pool.filter(p => p.id !== me && (!isW || p.g === '여') && wrapNameMatch(p.name, q)).sort((x, y) => head(x) - head(y));
+  box.innerHTML = list.length ? list.map(p => { const w = where[p.id], cur = !!(w && w.k === k);
+      return `<button type="button" class="wr-bt-opt${cur ? ' on' : ''}" onclick="wrapBtSet('${k}',${p.id})"><span class="nm">${esc(p.name)}</span>${p.g === '여' ? '<span class="g">여</span>' : ''}${cur ? '<span class="at">지금 이 자리</span>' : w ? `<span class="at">${w.label} 자리에서 옮기기</span>` : ''}</button>`; }).join('')
+    : `<div class="empty" style="padding:18px 0;font-size:13px">찾는 이름이 없어요.</div>`;
+}
+// 자리에 넣기(id=null 이면 비우기). 다른 자리에 있던 사람을 고르면 두 자리를 맞바꾼다(맞바꿀 수 없으면 그 자리는 비운다).
+function wrapBtSet(k, id){
+  const b = _wrapBt; if (!b || b.cfg.closed || !WRAP_BT_KEYS.includes(k)) return;
+  if (id != null) {
+    const p = b.byId[id]; if (!p || id === getMe() || (k[0] === 'w' && p.g !== '여')) return;
+    const from = WRAP_BT_KEYS.find(s => s !== k && b.draft[s] === id);
+    if (from) { const prev = b.draft[k], pp = prev != null ? b.byId[prev] : null; b.draft[from] = (pp && (from[0] !== 'w' || pp.g === '여')) ? prev : null; }
+    b.draft[k] = id;
+  } else b.draft[k] = null;
+  wrapBtPickClose(); wrapBtRefresh();
+}
+async function wrapBtSave(){
+  const b = _wrapBt, me = getMe(); if (!b || me == null || !b.canVote || _wrapBtBusy || b.cfg.closed) return;
+  const err = wrapBtCheck(b.draft, b.form, me); if (err) { toast(err); return; }
+  _wrapBtBusy = true; wrapBtRefresh();
+  try {
+    // 총괄이 방금 마감했거나 규칙을 바꿨을 수 있으니 저장 직전에 운영값을 다시 읽는다
+    const { data: row, error: e0 } = await sb.from('club_settings').select('data').eq('id', 'current').maybeSingle();
+    if (e0) throw e0;
+    b.cfg = Object.assign({}, WRAP_BT_CFG0, (row && row.data && row.data.bestTeam) || {});
+    if (b.cfg.closed) { toast('방금 마감됐어요'); _wrapBtBusy = false; wrapBtRefresh(); return; }
+    const err2 = wrapBtCheck(b.draft, b.form, me); if (err2) { toast(err2); _wrapBtBusy = false; wrapBtRefresh(); return; }
+    const now = new Date().toISOString(), form = b.form, pick = {}; WRAP_BT_KEYS.forEach(k => { pick[k] = b.draft[k]; });
+    const { error } = await sb.from('club_settings').upsert({ id: WRAP_BT_PREFIX + me, data: { kind: 'bt', from: me, form, pick, at: now }, updated_at: now });
+    if (error) throw error;
+    b.saved = pick; b.savedForm = form; b.savedAt = now; b.draft = Object.assign({}, pick);
+    if (b.rows) b.rows = b.rows.filter(r => r.from !== me).concat([{ from: me, form, pick: Object.assign({}, pick), at: now }]);
+    toast('베스트 팀을 저장했어요');
+  } catch(e){ toast('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요'); }
+  _wrapBtBusy = false; wrapBtRefresh();
+}
+// ── 총괄 전용: 집계 + 운영값 ──
+function wrapBtAdminHtml(tal){
+  const b = _wrapBt, c = b.cfg, minF = Number(c.minF) || 0;
+  const tg = (key, onVal, offVal, isOn, lOn, lOff) => `<span class="act-toggle"><button type="button" class="${isOn ? 'on' : ''}" onclick="wrapBtCfg('${key}',${onVal})">${lOn}</button><button type="button" class="${isOn ? '' : 'on'}" onclick="wrapBtCfg('${key}',${offVal})">${lOff}</button></span>`;
+  const nm = id => esc((b.byId[id] || {}).name || '');
+  const top = list => list.length ? list.slice(0, 5).map(x => `${nm(x.id)} <b>${x.v}</b>`).join(' · ') : '<span class="wr-dim">—</span>';
+  const voters = (b.rows || []).map(r => { const p = PLAYERS.find(v => v.id === r.from); return p ? p.name : '회원'; }).sort((x, y) => x.localeCompare(y, 'ko'));
+  return `
+    <div class="section-title">총괄 전용 · 베스트 팀 집계${wrapQ('bta')}</div>
+    <div class="wr-tip hidden" id="wrTip-bta">이 아래는 총괄에게만 보여요. '공개'를 켜면 맨 위에 최종 팀(이름만, 득표 수 없이)이 모든 회원에게 보여요. 포메이션은 가장 많이 고른 것으로 정하고, 사람은 줄(키퍼 · 수비 · 미들 · 공격)별 득표로 세요 — 어떤 포메이션으로 뽑았든 수비 자리에 넣었으면 수비 1표예요. 한 사람은 한 자리만 맡도록 득표가 많은 자리부터 채우고, 여자 2명은 선발에 든 사람을 빼고 뽑아요. 동률은 전체 득표, 그다음 이름순이에요.</div>
+    <div class="card">
+      <div class="wr-bt-cfg"><span>결과</span>${tg('reveal', 'true', 'false', !!c.reveal, '공개', '비공개')}</div>
+      <div class="wr-bt-cfg"><span>받기</span>${tg('closed', 'false', 'true', !c.closed, '받는 중', '마감')}</div>
+      <div class="wr-bt-cfg"><span>선발 5명에 여자 1명 이상</span>${tg('minF', '1', '0', !!minF, '필수', '없음')}</div>
+      <div class="wr-bt-st">참여 ${tal ? tal.n : 0}명${voters.length ? ` — ${voters.map(esc).join(' · ')}` : ''}</div>
+    </div>
+    ${tal && tal.n ? `<div class="card">
+      ${wrapBtPitchHtml(tal.team, tal.form, { votes: tal.votes })}
+      <div class="wr-bt-st">포메이션 ${wrapBtFormLabel(tal.form)}</div>
+      ${tal.startF ? '' : `<div class="wr-bt-st warn">지금 집계로는 선발 5명에 여자 회원이 없어요.</div>`}
+    </div>
+    <div class="card">
+      <div class="wr-row"><span class="wr-lb">포메이션</span><span class="wr-nm">${WRAP_BT_FORMS.map(([f]) => f).sort((x, y) => tal.forms[y] - tal.forms[x]).map(f => `${wrapBtFormLabel(f)} <b>${tal.forms[f]}</b>`).join(' · ')}</span></div>
+      <div class="wr-row"><span class="wr-lb">키퍼</span><span class="wr-nm">${top(tal.lineRank.gk)}</span></div>
+      ${WRAP_BT_LINES.map(([ln, l]) => `<div class="wr-row"><span class="wr-lb">${l}</span><span class="wr-nm">${top(tal.lineRank[ln])}</span></div>`).join('')}
+      <div class="wr-row"><span class="wr-lb">여자 2명</span><span class="wr-nm">${top(tal.wRank)}</span></div>
+    </div>` : ''}`;
+}
+async function wrapBtCfg(key, val){
+  const b = _wrapBt; if (!isAdmin() || !b || !(key in WRAP_BT_CFG0) || _wrapBtBusy) return;
+  if (b.cfg[key] === val) return;
+  if (key === 'reveal' && val && !confirm('집계 결과(최종 팀)를 모든 회원에게 공개할까요?')) return;
+  _wrapBtBusy = true;
+  const next = Object.assign({}, b.cfg, { [key]: val });
+  let ok = false; try { ok = await saveSettings({ bestTeam: next }); } catch(e){ ok = false; }   // saveSettings 가 최신값을 다시 읽어 bestTeam 키만 바꾼다
+  _wrapBtBusy = false;
+  if (!ok) { toast('저장하지 못했어요'); return; }
+  b.cfg = next; wrapBtRefresh();
+  toast(key === 'reveal' ? (val ? '결과를 공개했어요' : '결과를 비공개로 돌렸어요') : key === 'closed' ? (val ? '마감했어요' : '다시 받기 시작했어요') : (val ? '선발에 여자 1명 이상 필수' : '선발 여자 규칙을 껐어요'));
 }
 // 전체 결산 섹션 바로가기 — 위에 붙은 탭 높이만큼 비켜서 스크롤
 function wrapGo(k){

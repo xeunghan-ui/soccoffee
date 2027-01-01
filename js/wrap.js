@@ -14,6 +14,12 @@ const WRAP_EXTRA_EVENTS = [
 const WRAP_FIRSTS = [
   { m: 6, name: '싸커피 앱 오픈', sub: '참석 · 일정 · 투표 · 랭킹을 앱 하나로' },   // 저장소 첫 커밋 2026-06-23, 멤버 앱 2026-06-25
 ];
+// 복귀 회원 — 팀빌더에 재가입일(rejoinDate)이 그해로 적힌 회원, 또는 아래 이름(가입일이 복귀한 날로만 적혀 있어 새 멤버처럼 보이는 경우).
+// 새 멤버 집계 · 새싹상에서 빼고 '컴백'으로 다룬다(2027-01-02 총괄: 조지훈은 복귀). 팀빌더에 탈퇴일 · 재가입일을 넣으면 이름은 지워도 된다.
+const WRAP_RETURN_NAMES = ['조지훈'];
+function wrapRetDate(p){ if ((p.rejoinDate || '').startsWith(WRAP_YEAR) && p.rejoinDate <= WRAP_CUT) return p.rejoinDate;
+  return (WRAP_RETURN_NAMES.includes(p.name) && (p.joinDate || '').startsWith(WRAP_YEAR) && p.joinDate <= WRAP_CUT) ? p.joinDate : null; }
+function wrapIsNew(p){ return (p.joinDate || '').startsWith(WRAP_YEAR) && p.joinDate <= WRAP_CUT && !wrapRetDate(p); }
 let _wrapData = null;
 let _wrapTab = 'me';      // 'me' 나의 결산 | 'all' 전체 결산
 let _wrapFiles = {};   // { club: {file,url}, me: {file,url} } — 공유 버튼이 누르는 즉시 공유되도록 미리 만들어 둔다
@@ -54,7 +60,7 @@ async function wrapLoad(){
   }
   const totalAtt = sess.reduce((a,s) => a + att(s).length, 0);
   const maxS = sess.slice().sort((a,b) => att(b).length - att(a).length)[0] || null;
-  const newbies = players.filter(p => (p.joinDate || '').startsWith(WRAP_YEAR) && p.joinDate <= WRAP_CUT).sort((a,b) => a.joinDate.localeCompare(b.joinDate)).map(p => ({ name: p.name, m: Number(p.joinDate.slice(5,7)) }));
+  const newbies = players.filter(wrapIsNew).sort((a,b) => a.joinDate.localeCompare(b.joinDate)).map(p => ({ name: p.name, m: Number(p.joinDate.slice(5,7)) }));
 
   // 투표 — 월별 1위(동률은 공동), 연간 득표
   let votes = [];
@@ -109,14 +115,15 @@ async function wrapLoad(){
   const timeline = Object.keys(tl).map(Number).sort((a, b) => a - b).map(m => ({ m, items: tl[m].sort((a, b) => a.date.localeCompare(b.date)).map(i => ({ day: /-\d{2}$/.test(i.date) && Number(i.date.slice(8)) <= 31 && Number(i.date.slice(8)) > 0 ? `${Number(i.date.slice(5,7))}/${Number(i.date.slice(8))}` : '', text: i.text, sub: i.sub })) }));
 
   // 나의 기록
-  const meId = getMe(); const meP = byId[meId]; let me = null;
+  const meId = getMe(); const meP = byId[meId]; let me = null, awardAll = null;
   if (meP) {
     const dm = meP.dormantMonths || [];
     const myRate = rateAll[meId];
     const myTotal = cnt[meId] || 0, myFutsal = futsal.filter(s => (s.attendees || []).includes(meId)).length;   // 전체 일정 · 풋살 (2026-12-12 총괄: 둘 다 보여준다)
     const myVotes = votes.filter(v => v.candidate_id === meId).length;
     const myWins = []; awards.forEach(a => [['mvp','이달의 선수'],['growth','성장'],['thanks','감사']].forEach(([c, label]) => { if (a[c].includes(meId)) myWins.push(`${a.m}월 ${label}`); }));
-    me = { name: meP.name, jersey: meP.jersey, total: myTotal, futsal: myFutsal, events: myTotal - myFutsal, count: myRate.attended, counted: myRate.counted, rank: rateElig.some(p => p.id === meId) ? rateRank(meId) : null, rate: myRate.counted ? myRate.rate : null, votes: myVotes, wins: myWins, isNew: (meP.joinDate || '').startsWith(WRAP_YEAR) ? Number(meP.joinDate.slice(5,7)) : null };
+    me = { name: meP.name, jersey: meP.jersey, total: myTotal, futsal: myFutsal, events: myTotal - myFutsal, count: myRate.attended, counted: myRate.counted, rank: rateElig.some(p => p.id === meId) ? rateRank(meId) : null, rate: myRate.counted ? myRate.rate : null, votes: myVotes, wins: myWins, isNew: wrapIsNew(meP) ? Number(meP.joinDate.slice(5,7)) : null };
+    { const rd = wrapRetDate(meP); me.retM = rd ? Number(rd.slice(5,7)) : null; me.retAtt = rd ? sess.filter(x => x.date >= rd && (x.attendees || []).includes(meId)).length : 0; }
     // 개인 결산 추가 항목 — 월별 참석, 첫 참석, 가장 자주 함께 뛴 멤버, 부문별 받은 표
     const mine = sess.filter(s => (s.attendees || []).includes(meId));
     me.monthly = months.map(x => { const mm = String(x.m).padStart(2, '0'); return { m: x.m, n: x.n, mine: mine.filter(s => s.date.slice(5,7) === mm).length, dorm: dm.includes(WRAP_YEAR + '-' + mm) }; });
@@ -141,8 +148,11 @@ async function wrapLoad(){
     try { const w = computeWinStats(matches)[meId]; me.win = (w && w.played) ? Math.round((w.w + w.d * 0.5) / w.played * 100) : null; } catch(e){ me.win = null; }
     me.bestMonth = me.monthly.filter(x => x.mine).sort((x, y) => y.mine - x.mine || x.m - y.m)[0] || null;
     try { const el = rateElig.map(p => rateAll[p.id].rate); me.traits = wrapMyTraits(me, meP, sess, el.length ? el.reduce((x, y) => x + y, 0) / el.length : null); } catch(e){ me.traits = []; }
-    try { const st = wrapAwardStats({ players, byId, sess, att, rateAll, eligIds: new Set(rateElig.map(p => p.id)), cnt, votes, awards, league, matches, lgRows });
-      me.award = wrapAwardPick(st.S, st.ctx)[meId] || null; } catch(e){ me.award = null; }
+    try { let rides = []; try { rides = await fetchRides(); } catch(e){ rides = []; }
+      const st = wrapAwardStats({ players, byId, sess, att, rateAll, eligIds: new Set(rateElig.map(p => p.id)), cnt, votes, awards, league, matches, lgRows, rides });
+      const awAll = wrapAwardSpecial(wrapAwardPick(st.S, st.ctx), settings);
+      me.award = awAll[meId] || null;
+      if (isAdmin()) awardAll = st.S.map(x => Object.assign({ id: x.id, name: x.name }, awAll[x.id])).sort((x, y) => x.name.localeCompare(y.name, 'ko')); } catch(e){ me.award = null; }
   }
 
   // ── 한 해의 특징(2027-01-01 총괄 요청) — 기록에서 뚜렷하게 드러난 것만 문장으로 뽑는다. 기준에 못 미치면 그 줄은 내지 않는다(없는 특징을 지어내지 않게).
@@ -181,7 +191,7 @@ async function wrapLoad(){
     }
     // ④ 새 멤버 — 합류 인원과, 하반기 풋살 참석에서 차지한 몫
     if (newbies.length >= 3) {
-      const isNew = id => (byId[id].joinDate || '').startsWith(WRAP_YEAR), h2 = futsal.filter(s => s.date.slice(5,7) >= '07');
+      const isNew = id => wrapIsNew(byId[id]), h2 = futsal.filter(s => s.date.slice(5,7) >= '07');
       const h2All = h2.reduce((a, s) => a + n1(s), 0), h2New = h2.reduce((a, s) => a + att(s).filter(isNew).length, 0), share = h2All ? Math.round(h2New / h2All * 100) : 0;
       const nowN = players.filter(p => (p.status || 'active') !== 'former').length;
       traits.push({ k: 'new', tag: `새 멤버 ${newbies.length}명`, t: share >= 10 ? '새 얼굴이 자리 잡은 해' : '새 얼굴이 늘어난 해', s: `지금 회원 ${nowN}명 가운데 ${newbies.length}명이 올해 합류했어요.${share >= 10 ? ` 하반기 풋살 참석의 ${share}%가 새 멤버였어요.` : ''}` });
@@ -194,7 +204,7 @@ async function wrapLoad(){
     }
   } catch(e){}
 
-  _wrapData = { traits, nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
+  _wrapData = { traits, awardAll, nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
     totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cnt).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
     maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topRate, rateMin,
     awards, yearTop, lgRows, friendlies, timeline, firsts, me, nameOf: id => (byId[id] || {}).name || '' };
@@ -211,6 +221,7 @@ function wrapMyTraits(me, meP, sess, clubAvg){
   // ① 합류
   if (me.isNew) add(95, 'new', '싸커피에 합류한 해', !me.count ? `${me.isNew}월에 합류했어요.`   // 합류 뒤 참석이 적으면 '몇 번 가운데'를 붙이지 않는다
     : me.count * 2 >= me.counted ? `${me.isNew}월에 합류해서 모임 ${me.counted}번 가운데 ${me.count}번 나왔어요.` : `${me.isNew}월에 합류해서 ${me.count}번 함께했어요.`);
+  if (me.retM) add(93, 'ret', '싸커피로 돌아온 해', me.retAtt >= 3 ? `${me.retM}월에 돌아와서 ${me.retAtt}번 함께했어요.` : `${me.retM}월에 돌아왔어요.`);
   // ② 출석 — 절반 이상 나온 회원에게만
   if (me.rate != null && me.counted >= 8 && me.rate >= 50) {
     const diff = clubAvg != null ? r0(me.rate) - r0(clubAvg) : 0;
@@ -253,76 +264,135 @@ function wrapMyTraits(me, meP, sess, clubAvg){
    · '왕' 상: 어떤 기록에서 1등인 사람에게 준다(동률 2명까지 공동, 3명 이상이면 왕을 뽑지 않는다). 여러 개 1등이면 아래 순서에서
      가장 앞의 것이 상 이름이 되고 나머지는 '겸'으로 붙는다. 1등이 아닌 사람에게 왕 이름을 넘기지 않는다.
    · 그 밖의 회원: 자기 기록에서 가장 두드러진 것 하나로 상을 정한다(점수가 가장 높은 후보). 모두 칭찬하는 상만 있다.
-   S = 회원별 기록 [{ id, name, elig, rate, att, counted, total, ev, votes, vb:{mvp,growth,thanks}, wins:[..], h1, h2, full:[월], newM, lg:{n,w,d,l}, buddy:{name,v}, dorm }],
-   ctx = { nSess, evAll, lgAll }. 돌려주는 값 = { 회원 id: { k, title, tag, cite, also:[겸하는 상 이름], tk } } — tk 는 같은 내용을 담은 '특징' 줄의 종류(겹쳐 보이지 않게). */
+   · 달과 묶인 상은 이름에 그 달을 적는다(2027-01-02 총괄): '7월의 성장상', '2·7·9·12월 개근상', '10월의 새싹상', '6월 리그 감독상'.
+   · 새 멤버(2027-01-02 총괄): 새싹상은 합류한 지 석 달 안쪽(앱의 '신규' 기준과 같다)만. 잘 적응한 새 멤버는 '폭풍 적응상', 복귀 회원은 '컴백상'.
+   S = 회원별 기록(wrapAwardStats 가 만든다), ctx = { nSess, evAll, lgAll }.
+   돌려주는 값 = { 회원 id: { k, title, tag, cite, also:[겸하는 상 이름], tk } } — tk 는 같은 내용을 담은 '특징' 줄의 종류(겹쳐 보이지 않게). */
 function wrapAwardPick(S, ctx){
   const r0 = v => Math.round(v), out = {};
   const top = (list, val, min, maxTie) => { let mx = -Infinity; list.forEach(x => { const v = val(x); if (v != null && v > mx) mx = v; });
     if (!(mx >= min)) return []; const w = list.filter(x => val(x) === mx); return w.length <= (maxTie || 2) ? w.map(x => x.id) : []; };
-  const recent3 = w => `${w.slice(0, 3).join(' · ')}${w.length > 3 ? ` 등 ${w.length}번` : ''}`;
   const df = x => (x.h1 != null && x.h2 != null) ? r0(x.h2) - r0(x.h1) : null;
   const attC = x => `집계된 모임 ${x.counted}번 가운데 ${x.att}번`;
   const kings = [
-    ['k-att',    '올해의 출석왕',      '수요일의 주인',               top(S.filter(x => x.elig), x => x.rate, 50), x => `${attC(x)}을 나와 출석률 1위(${r0(x.rate)}%)에 올랐기에`, 'att'],
-    ['k-vote',   '올해의 득표왕',      '모두의 원픽',                 top(S, x => x.votes, 5), x => `동료들에게 가장 많은 ${x.votes}표를 받았기에`, 'win'],
-    ['k-mvp',    '올해의 선수상',      '올해 가장 빛난 이름',         top(S, x => x.vb.mvp || 0, 3), x => `'이달의 선수' 부문에서 가장 많은 ${x.vb.mvp}표를 받았기에`, 'win'],
-    ['k-thanks', '올해의 감사상',      '고마움이 가장 많이 모인 사람', top(S, x => x.vb.thanks || 0, 3), x => `'감사' 부문에서 가장 많은 ${x.vb.thanks}표를 받았기에`, 'win'],
-    ['k-growth', '올해의 성장상',      '어제보다 오늘',               top(S, x => x.vb.growth || 0, 3), x => `'성장' 부문에서 가장 많은 ${x.vb.growth}표를 받았기에`, 'win'],
-    ['k-iron',   '올해의 철인상',      '가장 많이 뛴 사람',           top(S, x => x.total, 10), x => `모임 ${ctx.nSess}번 가운데 가장 많은 ${x.total}번을 함께했기에`, 'att'],
-    ['k-rookie', '올해의 신인상',      '올해의 새 얼굴',              top(S.filter(x => x.newM), x => x.att, 3), x => `${x.newM}월에 합류해 새 멤버 가운데 가장 많은 ${x.att}번을 나왔기에`, 'new'],
-    ['k-surge',  '올해의 역주행상',    '뒤로 갈수록 뜨겁게',          top(S, df, 15), x => `출석률을 상반기 ${r0(x.h1)}%에서 하반기 ${r0(x.h2)}%로 가장 크게 끌어올렸기에`, 'up'],
-    ['k-full',   '올해의 개근왕',      '달력을 꽉 채운 사람',         top(S, x => x.full.length, 3), x => `가장 많은 ${x.full.length}달(${x.full.join(' · ')}월) 동안 그달 모임에 한 번도 빠지지 않았기에`, 'full'],
-    ['k-event',  '올해의 모임왕',      '풋살장 밖에서도 주전',        top(S, x => x.ev, 3), x => `회식 · 야유회 같은 모임 ${ctx.evAll}번 가운데 ${x.ev}번을 함께해 가장 많이 어울렸기에`, 'event'],
-    ['k-buddy',  '올해의 단짝상',      '찰떡같은 한 쌍',              top(S, x => x.buddy ? x.buddy.v : 0, 12), x => `${x.buddy.name}${wrapJosa(x.buddy.name, '과', '와')} ${x.buddy.v}번을 함께 뛰어 올해 가장 자주 같이 뛴 짝이 되었기에`, 'buddy'],
+    ['k-att',    '올해의 출석왕',   '수요일의 주인',                top(S.filter(x => x.elig), x => x.rate, 50), x => `${attC(x)}을 나와 출석률 1위(${r0(x.rate)}%)에 올랐기에`, 'att'],
+    ['k-vote',   '올해의 득표왕',   '모두의 원픽',                  top(S, x => x.votes, 5), x => `동료들에게 가장 많은 ${x.votes}표를 받았기에`, 'win'],
+    ['k-mvp',    '올해의 선수상',   '올해 가장 빛난 이름',          top(S, x => x.vb.mvp || 0, 3), x => `'이달의 선수' 부문에서 가장 많은 ${x.vb.mvp}표를 받았기에`, 'win'],
+    ['k-thanks', '올해의 감사상',   '고마움이 가장 많이 모인 사람', top(S, x => x.vb.thanks || 0, 3), x => `'감사' 부문에서 가장 많은 ${x.vb.thanks}표를 받았기에`, 'win'],
+    ['k-growth', '올해의 성장상',   '어제보다 오늘',                top(S, x => x.vb.growth || 0, 3), x => `'성장' 부문에서 가장 많은 ${x.vb.growth}표를 받았기에`, 'win'],
+    ['k-iron',   '올해의 철인상',   '가장 많이 뛴 사람',            top(S, x => x.total, 10), x => `모임 ${ctx.nSess}번 가운데 가장 많은 ${x.total}번을 함께했기에`, 'att'],
+    ['k-rookie', '올해의 신인상',   '올해의 새 얼굴',               top(S.filter(x => x.newM), x => x.att, 3), x => `${x.newM}월에 합류해 새 멤버 가운데 가장 많은 ${x.att}번을 나왔기에`, 'new'],
+    ['k-surge',  '올해의 역주행상', '뒤로 갈수록 뜨겁게',           top(S, df, 15), x => `출석률을 상반기 ${r0(x.h1)}%에서 하반기 ${r0(x.h2)}%로 가장 크게 끌어올렸기에`, 'up'],
+    ['k-full',   '올해의 개근왕',   '달력을 꽉 채운 사람',          top(S, x => x.full.length, 3), x => `가장 많은 ${x.full.length}달(${x.full.join(' · ')}월) 동안 그달 모임에 한 번도 빠지지 않았기에`, 'full'],
+    ['k-drive',  '올해의 카풀왕',   '싸커피 공식 기사님',           top(S, x => x.drive || 0, 5), x => `카풀 운전대를 가장 많은 ${x.drive}번 잡아 동료들의 발이 되어 주었기에`, 'drive'],
+    ['k-event',  '올해의 모임왕',   '풋살장 밖에서도 주전',         top(S, x => x.ev, 3), x => `회식 · 야유회 같은 모임 ${ctx.evAll}번 가운데 ${x.ev}번을 함께해 가장 많이 어울렸기에`, 'event'],
+    ['k-buddy',  '올해의 단짝상',   '찰떡같은 한 쌍',               top(S, x => x.buddy ? x.buddy.v : 0, 12), x => `${x.buddy.name}${wrapJosa(x.buddy.name, '과', '와')} ${x.buddy.v}번을 함께 뛰어 올해 가장 자주 같이 뛴 짝이 되었기에`, 'buddy'],
   ];
+  const WIN = { '이달의 선수': ['선수상', '그달 가장 빛난 이름'], '성장': ['성장상', '그달 가장 달라진 사람'], '감사': ['감사상', '그달 가장 고마웠던 사람'] };
   S.forEach(x => {
     const held = kings.filter(kg => kg[3].includes(x.id));
     if (held.length) { const kg = held[0], co = kg[3].length > 1 && kg[0] !== 'k-buddy';
       out[x.id] = { k: kg[0], title: kg[1] + (co ? ' (공동)' : ''), tag: kg[2], cite: kg[4](x), also: held.slice(1).map(h => h[1]), tk: kg[5] }; return; }
     const c = [], add = (score, k, title, tag, cite, tk) => c.push({ score, k, title, tag, cite, also: [], tk });
-    const d = df(x), vb = x.vb || {};
+    const d = df(x), vb = x.vb || {}, wl = x.wins.map(w => `${w.m}월 ${w.l}`);
+    // 출석
     if (x.elig && x.rate >= 75) add(70 + (x.rate - 75), 'att', '수요일 지킴이상', '믿고 보는 수요일', `${attC(x)}(${r0(x.rate)}%)을 나와 자리를 든든히 지켰기에`, 'att');
-    if (x.wins.length) add(80, 'win', '동료 인정상', '동료가 먼저 알아본 사람', `${recent3(x.wins)} 투표에서 1위에 올랐기에`, 'win');
+    if (x.summer && x.summer.c >= 6 && x.summer.a === x.summer.c) add(82, 'season', '한여름 개근상', '더위도 못 말린 사람', `7 · 8월 모임 ${x.summer.c}번에 한 번도 빠지지 않았기에`, 'full');
+    if (x.winter && x.winter.c >= 6 && x.winter.a === x.winter.c) add(82, 'season', '한겨울 개근상', '추위도 못 말린 사람', `1 · 2 · 12월 모임 ${x.winter.c}번에 한 번도 빠지지 않았기에`, 'full');
+    if (x.full.length >= 3) add(Math.min(81, 55 + 4 * x.full.length), 'full', x.full.length <= 4 ? `${x.full.join('·')}월 개근상` : `${x.full.length}달 개근상`, '한 달을 통째로', `${x.full.length}달(${x.full.join(' · ')}월) 동안 그달 모임에 한 번도 빠지지 않았기에`, 'full');
+    if (d != null && d >= 15) add(Math.min(80, 55 + d / 2), 'up', '하반기 질주상', '후반전에 강한 사람', `출석률을 상반기 ${r0(x.h1)}%에서 하반기 ${r0(x.h2)}%로 끌어올렸기에`, 'up');
+    if (d != null && d <= -15) add(Math.min(70, 50 - d / 3), 'down', '상반기 불꽃상', '초반 러시의 주인공', `상반기 출석률 ${r0(x.h1)}%로 한 해의 시작을 뜨겁게 달궜기에`, 'down');
+    if (x.elig && x.rate >= 50 && x.rate < 75) add(45 + (x.rate - 50) / 2, 'att', '든든상', '있으면 든든한 사람', `${attC(x)}(${r0(x.rate)}%), 절반 이상을 함께했기에`, 'att');
+    // 투표 — 그달 1위를 한 회원은 상 이름에 그 달을 적는다
+    if (x.wins.length === 1) { const w = x.wins[0], n = WIN[w.l] || [w.l + '상', '그달의 주인공']; add(80, 'win', `${w.m}월의 ${n[0]}`, n[1], `${w.m}월 '${w.l}' 투표에서 1위에 올랐기에`, 'win'); }
+    else if (x.wins.length > 1) add(84, 'win', `월간 ${x.wins.length}관왕상`, '상을 여러 번 가져간 사람', `${wl.slice(0, 4).join(' · ')}${wl.length > 4 ? ' 등' : ''} 투표에서 1위에 올랐기에`, 'win');
     else if (x.votes >= 5) { const cats = [['thanks', '감사', '고마운 사람상', '고맙다는 말이 모이는 곳', '고마움을 많이 받았기에'], ['growth', '성장', '쑥쑥 성장상', '눈에 띄게 달라진 한 해', '달라진 모습을 보여 주었기에'], ['mvp', '이달의 선수', '단골 후보상', '늘 후보에 오르는 이름', '꾸준히 후보에 올랐기에']];
       const t = cats.slice().sort((a, b) => (vb[b[0]] || 0) - (vb[a[0]] || 0))[0], n = vb[t[0]] || 0;
       if (n * 2 >= x.votes) add(Math.min(78, 60 + x.votes), 'vote', t[2], t[3], `받은 ${x.votes}표 가운데 ${n}표가 '${t[1]}' 부문일 만큼 ${t[4]}`, 'vote');
       else add(Math.min(70, 52 + x.votes), 'vote', '동료들의 한 표상', '곳곳에서 표를 받은 사람', `동료들에게 ${x.votes}표를 고루 받았기에`, 'vote'); }
-    if (d != null && d >= 15) add(Math.min(80, 55 + d / 2), 'up', '하반기 질주상', '후반전에 강한 사람', `출석률을 상반기 ${r0(x.h1)}%에서 하반기 ${r0(x.h2)}%로 끌어올렸기에`, 'up');
-    if (d != null && d <= -15) add(Math.min(70, 50 - d / 3), 'down', '상반기 불꽃상', '초반 러시의 주인공', `상반기 출석률 ${r0(x.h1)}%로 한 해의 시작을 뜨겁게 달궜기에`, 'down');
-    if (x.full.length >= 3) add(Math.min(85, 55 + 4 * x.full.length), 'full', '월간 개근상', '한 달을 통째로', `${x.full.length}달(${x.full.join(' · ')}월) 동안 그달 모임에 한 번도 빠지지 않았기에`, 'full');
-    if (x.newM) add(68, 'new', '새싹상', '올해 심은 씨앗', x.att >= 3 ? `${x.newM}월에 합류해 ${x.att}번을 함께하며 자리를 잡았기에` : `${x.newM}월에 싸커피의 새 식구가 되었기에`, 'new');   // 합류 뒤 참석이 적으면 횟수를 적지 않는다
-    if (x.ev >= 3) add(Math.min(75, 50 + 5 * x.ev), 'event', '분위기 메이커상', '모임엔 빠지지 않는 얼굴', `회식 · 야유회 같은 모임 ${ctx.evAll}번 가운데 ${x.ev}번을 함께했기에`, 'event');
+    // 새 멤버 · 복귀
+    if (x.newM && x.counted >= 8 && x.rate >= 60) add(70 + (x.rate - 60) / 2, 'adapt', '폭풍 적응상', '오자마자 주전', `${x.newM}월에 합류해 그 뒤 모임 ${x.counted}번 가운데 ${x.att}번(${r0(x.rate)}%)을 나오며 빠르게 자리를 잡았기에`, 'new');
+    if (x.newM && x.fresh) { if (x.att >= 3) add(68, 'new', `${x.newM}월의 새싹상`, '올해 심은 씨앗', `${x.newM}월에 합류해 벌써 ${x.att}번을 함께했기에`, 'new');
+      else add(68, 'new', `${Number(WRAP_YEAR) + 1} 기대주상`, '내년이 더 기대되는 사람', `${x.newM}월에 싸커피의 새 식구가 되어 ${Number(WRAP_YEAR) + 1}년을 기대하게 했기에`, 'new'); }
+    if (x.ret) add(86, 'ret', `${x.ret.m}월의 컴백상`, '돌아와서 반가운 사람', x.ret.att >= 3 ? `${x.ret.m}월에 돌아와 ${x.ret.att}번을 함께하며 다시 자리를 잡았기에` : `${x.ret.m}월에 싸커피로 돌아왔기에`, 'ret');
+    // 리그 · 모임 · 카풀 · 단짝
+    if (x.cap && x.cap.length) { const cp = x.cap[0]; add(76, 'cap', `${x.cap.map(v => v.m).join('·')}월 리그 감독상`, '팀을 이끈 사람', `${cp.m}월 팀 리그에서 ${cp.side} 감독을 맡아 ${cp.won ? '팀을 승리로 이끌었기에' : '팀을 이끌었기에'}`, 'league'); }
     if (x.lg.n >= 2 && x.lg.w && !x.lg.l) add(66, 'league', '리그 불패상', '지는 법을 잊은 사람', `팀 리그 ${x.lg.n}번에서 ${x.lg.w}승${x.lg.d ? ` ${x.lg.d}무` : ''}로 한 번도 지지 않았기에`, 'league');
     else if (ctx.lgAll >= 2 && x.lg.n === ctx.lgAll) add(48, 'league', '리그 개근상', '리그엔 언제나', `올해 열린 팀 리그 ${ctx.lgAll}번에 모두 나섰기에`, 'league');
+    if (x.drive >= 5) add(72, 'drive', '든든한 운전대상', '믿고 타는 차', `카풀 운전대를 ${x.drive}번 잡아 동료들의 발이 되어 주었기에`, 'drive');
+    if (x.ev >= 3) add(Math.min(75, 50 + 5 * x.ev), 'event', '분위기 메이커상', '모임엔 빠지지 않는 얼굴', `회식 · 야유회 같은 모임 ${ctx.evAll}번 가운데 ${x.ev}번을 함께했기에`, 'event');
     if (x.buddy && x.buddy.v >= 12) add(Math.min(58, 40 + x.buddy.v / 2), 'buddy', '찰떡 호흡상', '같이 뛰면 더 좋은 사이', `${x.buddy.name}${wrapJosa(x.buddy.name, '과', '와')} ${x.buddy.v}번을 함께 뛰며 호흡을 맞췄기에`, 'buddy');
     if (x.dorm >= 2 && x.att >= 5) add(44, 'rest', '재충전상', '쉬어도 돌아오는 사람', `${x.dorm}달을 쉬고도 ${x.att}번을 함께하며 발걸음을 이어 갔기에`, 'rest');
-    if (x.elig && x.rate >= 50 && x.rate < 75) add(45 + (x.rate - 50) / 2, 'att', '든든상', '있으면 든든한 사람', `${attC(x)}(${r0(x.rate)}%), 절반 이상을 함께했기에`, 'att');
-    if (!c.length) add(1, 'base', x.total ? '함께상' : '기다림상', x.total ? '함께라서 고마운 사람' : '다시 만날 날을 기다리며', x.total ? `올해 싸커피 모임에 ${x.total}번 함께했기에` : `${Number(WRAP_YEAR) + 1}년에 다시 함께 뛸 날을 기다리기에`, 'base');
+    if (!c.length) add(1, 'base', x.total ? '반가운 얼굴상' : '기다림상', x.total ? '나올 때마다 반가운 사람' : '다시 만날 날을 기다리며', x.total ? `올해 싸커피 모임에 ${x.total}번 함께했기에` : `${Number(WRAP_YEAR) + 1}년에 다시 함께 뛸 날을 기다리기에`, 'base');
     out[x.id] = c.sort((a, b) => b.score - a.score)[0];
   });
   return out;
 }
+// 특별상 — 기록으로는 알 수 없는 일(부상 · 경사 등)로 총괄이 직접 주는 상. current.wrapAwards[연도][회원 id] = { title, tag, cite }.
+// 개인 사정이 담기므로 코드가 아니라 설정에 두고, 나의 결산 아래 '총괄 전용'에서 넣고 지운다(2027-01-02 총괄).
+// 특별상이 상 이름이 되고, 그 회원이 기록으로 받은 '왕' 상이 있으면 '겸'으로 남긴다.
+function wrapAwardSpecial(awAll, settings){
+  const sp = ((settings && settings.wrapAwards) || {})[WRAP_YEAR] || {};
+  Object.keys(sp).forEach(id => { const v = sp[id], cur = awAll[id]; if (!cur || !v || typeof v.title !== 'string' || !v.title.trim() || typeof v.cite !== 'string' || !v.cite.trim()) return;
+    awAll[id] = { k: 'special', title: v.title.trim().slice(0, 24), tag: String(v.tag || '').trim().slice(0, 30), cite: v.cite.trim().slice(0, 90), also: cur.k.indexOf('k-') === 0 ? [cur.title].concat(cur.also) : [], tk: null, special: true, auto: cur.title }; });
+  return awAll;
+}
+// 총괄 전용 — 특별상 넣기 · 지우기
+async function wrapSpSave(){
+  if (!isAdmin()) return; const g = id => (document.getElementById(id) || {}).value || '';
+  const who = Number(g('wrSpWho')), title = g('wrSpTitle').trim(), tag = g('wrSpTag').trim(), cite = g('wrSpCite').trim();
+  if (!who) { toast('회원을 골라 주세요'); return; } if (!title || !cite) { toast('상 이름과 문구를 적어 주세요'); return; }
+  const cur = (await fetchSettings()) || {}, all = Object.assign({}, cur.wrapAwards || {}), yr = Object.assign({}, all[WRAP_YEAR] || {});
+  yr[who] = { title: title.slice(0, 24), tag: tag.slice(0, 30), cite: cite.slice(0, 90) }; all[WRAP_YEAR] = yr;
+  if (!(await saveSettings({ wrapAwards: all }))) return;
+  _wrapData = null; _wrapFiles = {}; toast('특별상을 저장했어요'); await rerender(renderWrap);
+}
+async function wrapSpDel(id){
+  if (!isAdmin()) return;
+  const cur = (await fetchSettings()) || {}, all = Object.assign({}, cur.wrapAwards || {}), yr = Object.assign({}, all[WRAP_YEAR] || {});
+  if (!yr[id]) return; if (!confirm('이 특별상을 지울까요? 기록으로 정해진 상으로 돌아가요.')) return;
+  delete yr[id]; all[WRAP_YEAR] = yr;
+  if (!(await saveSettings({ wrapAwards: all }))) return;
+  _wrapData = null; _wrapFiles = {}; toast('특별상을 지웠어요'); await rerender(renderWrap);
+}
+function wrapSpPick(){   // 회원을 고르면, 이미 준 특별상이 있을 때 그 내용을 채워 고칠 수 있게
+  const d = _wrapData, id = Number((document.getElementById('wrSpWho') || {}).value), a = d && d.awardAll ? d.awardAll.find(x => x.id === id) : null;
+  const set = (k, v) => { const el = document.getElementById(k); if (el) el.value = v; };
+  set('wrSpTitle', a && a.special ? a.title : ''); set('wrSpTag', a && a.special ? a.tag : ''); set('wrSpCite', a && a.special ? a.cite : '');
+  const h = document.getElementById('wrSpNow'); if (h) h.textContent = a ? (a.special ? `지금: ${a.title} (특별상 · 기록으로는 ${a.auto})` : `지금: ${a.title} (기록으로 정해진 상)`) : '';
+}
 // 회원별 기록 모으기 — wrapLoad 가 이미 계산한 값(출석률 · 순위 대상 · 투표 · 리그)을 그대로 받아 쓴다(기준이 갈리지 않게)
 function wrapAwardStats(b){
-  const { players, byId, sess, att, rateAll, eligIds, cnt, votes, awards, league, matches, lgRows } = b;
-  const h1s = sess.filter(x => x.date.slice(5,7) <= '06'), h2s = sess.filter(x => x.date.slice(5,7) >= '07'), evs = sess.filter(x => (x.type || '풋살') !== '풋살');
+  const { players, byId, sess, att, rateAll, eligIds, cnt, votes, awards, league, matches, lgRows, rides } = b;
+  const inM = list => sess.filter(x => list.includes(x.date.slice(5,7)));
+  const h1s = sess.filter(x => x.date.slice(5,7) <= '06'), h2s = sess.filter(x => x.date.slice(5,7) >= '07'), evs = sess.filter(x => (x.type || '풋살') !== '풋살'), sum = inM(['07', '08']), win = inM(['01', '02', '12']);
   const byMonth = {}; sess.forEach(x => { (byMonth[x.date.slice(5,7)] = byMonth[x.date.slice(5,7)] || []).push(x); });
   const pair = {}; sess.forEach(s => { const a = att(s); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const k = a[i] < a[j] ? a[i] + '|' + a[j] : a[j] + '|' + a[i]; pair[k] = (pair[k] || 0) + 1; } });
   const best = {}; Object.keys(pair).forEach(k => { const ids = k.split('|').map(Number), v = pair[k];
     [[ids[0], ids[1]], [ids[1], ids[0]]].forEach(([x, y]) => { const cur = best[x]; if (!cur || v > cur.v || (v === cur.v && byId[y].name.localeCompare(byId[cur.id].name, 'ko') < 0)) best[x] = { id: y, v }; }); });
   const lgPlayed = lgRows.filter(r => r.score);
-  const S = players.filter(p => (p.status || 'active') !== 'former').map(p => { const id = p.id, ra = rateAll[id];
-    const a = rkAtt(p, h1s), z = rkAtt(p, h2s), full = [];
+  const list = players.filter(p => (p.status || 'active') !== 'former');
+  // 카풀 — 운전자는 손으로 적은 이름이라, 별명표(DRIVER_ALIAS) → 전체 이름 → 성을 뺀 이름(그 이름이 한 명뿐일 때만) 순으로 회원을 찾는다
+  const drive = {}; { const alias = (typeof DRIVER_ALIAS !== 'undefined') ? DRIVER_ALIAS : {}, given = {};
+    list.forEach(p => { if (p.name.length >= 3) { const g = p.name.slice(1); (given[g] = given[g] || []).push(p.id); } });
+    (rides || []).forEach(r => { const dt = r.date || ''; if (dt.slice(0,4) !== WRAP_YEAR || dt > WRAP_CUT) return; let dv = String(r.driver || '').trim(); dv = alias[dv] || dv; if (!dv) return;
+      const p = list.find(v => v.name === dv), id = p ? p.id : ((given[dv] || []).length === 1 ? given[dv][0] : null); if (id != null) drive[id] = (drive[id] || 0) + 1; }); }
+  const freshMonth = `${WRAP_CUT.slice(0,7)}`;
+  const S = list.map(p => { const id = p.id, ra = rateAll[id];
+    const a = rkAtt(p, h1s), z = rkAtt(p, h2s), su = rkAtt(p, sum), wi = rkAtt(p, win), full = [];
     Object.keys(byMonth).sort().forEach(mm => { const r = rkAtt(p, byMonth[mm]); if (r.counted >= 2 && r.attended === r.counted) full.push(Number(mm)); });
     const vb = { mvp: 0, growth: 0, thanks: 0 }; let vn = 0; votes.forEach(v => { if (v.candidate_id !== id) return; vn++; if (vb[v.category] != null) vb[v.category]++; });
-    const wins = []; awards.forEach(aw => [['mvp', '이달의 선수'], ['growth', '성장'], ['thanks', '감사']].forEach(([c, l]) => { if (aw[c].includes(id)) wins.push(`${aw.m}월 ${l}`); }));
-    const lg = { n: 0, w: 0, d: 0, l: 0 }; lgPlayed.forEach(r => { const t = league[`${WRAP_YEAR}-${String(r.m).padStart(2, '0')}`] || {}, side = (t.black || []).includes(id) ? 'b' : (t.white || []).includes(id) ? 'w' : ''; if (!side) return;
-      lg.n++; if (r.score.b === r.score.w) lg.d++; else if ((r.score.b > r.score.w) === (side === 'b')) lg.w++; else lg.l++; });
+    const wins = []; awards.forEach(aw => [['mvp', '이달의 선수'], ['growth', '성장'], ['thanks', '감사']].forEach(([c, l]) => { if (aw[c].includes(id)) wins.push({ m: aw.m, l }); }));
+    const lg = { n: 0, w: 0, d: 0, l: 0 }, cap = []; lgPlayed.forEach(r => { const t = league[`${WRAP_YEAR}-${String(r.m).padStart(2, '0')}`] || {}, side = (t.black || []).includes(id) ? 'b' : (t.white || []).includes(id) ? 'w' : ''; if (!side) return;
+      const res = r.score.b === r.score.w ? 'd' : ((r.score.b > r.score.w) === (side === 'b') ? 'w' : 'l'); lg.n++; lg[res]++;
+      if ((t.captains || []).includes(id)) cap.push({ m: r.m, side: side === 'b' ? 'BLACK' : 'WHITE', won: res === 'w' }); });
     const pm = new Set(sess.filter(x => rkInPool(p, x.date)).map(x => x.date.slice(0,7))), dorm = (p.dormantMonths || []).filter(mo => pm.has(mo)).length;
-    const newM = ((p.joinDate || '').startsWith(WRAP_YEAR) && p.joinDate <= WRAP_CUT) ? Number(p.joinDate.slice(5,7)) : null;
+    const rd = wrapRetDate(p), newM = wrapIsNew(p) ? Number(p.joinDate.slice(5,7)) : null;
     const bd = best[id] ? { name: byId[best[id].id].name, v: best[id].v } : null;
     return { id, name: p.name, elig: eligIds.has(id), rate: ra.rate, att: ra.attended, counted: ra.counted, total: cnt[id] || 0, ev: evs.filter(x => att(x).includes(id)).length, votes: vn, vb, wins,
-      h1: a.counted >= 6 ? a.rate : null, h2: z.counted >= 6 ? z.rate : null, full, newM, lg, buddy: bd, dorm }; });
+      h1: a.counted >= 6 ? a.rate : null, h2: z.counted >= 6 ? z.rate : null, full, summer: { c: su.counted, a: su.attended }, winter: { c: wi.counted, a: wi.attended },
+      newM, fresh: !!(newM && typeof isNewMember === 'function' && isNewMember(p, freshMonth)), ret: rd ? { m: Number(rd.slice(5,7)), att: sess.filter(x => x.date >= rd && att(x).includes(id)).length } : null,
+      lg, cap, drive: drive[id] || 0, buddy: bd, dorm }; });
   return { S, ctx: { nSess: sess.length, evAll: evs.length, lgAll: lgPlayed.length } };
 }
 
@@ -364,7 +434,7 @@ async function renderWrap(){
   const showAll = _wrapTab === 'all';
   const secs = [d.traits.length ? ['trait', '특징'] : null, ['num', '숫자'], d.firsts.length ? ['first', '시작'] : null, ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
   // 나의 결산 섹션 칩 — 아래 meHtml 의 섹션 노출 조건과 같게 맞춘다
-  const secsMe = me ? [['mcard', '기록'], me.award ? ['maward', '상장'] : ((me.traits && me.traits.length) ? ['mtrait', '특징'] : null), me.count ? ['myear', '한 해'] : null, (me.badges && typeof BADGE_DEFS !== 'undefined') ? ['mbadge', '뱃지'] : null, (me.count || me.total) ? ['mmonth', '월별'] : null, (me.votes || me.wins.length) ? ['mvote', '받은 표'] : null, ['mshare', '공유']].filter(Boolean) : [];
+  const secsMe = me ? [['mcard', '기록'], me.award ? ['maward', '상장'] : ((me.traits && me.traits.length) ? ['mtrait', '특징'] : null), me.count ? ['myear', '한 해'] : null, (me.badges && typeof BADGE_DEFS !== 'undefined') ? ['mbadge', '뱃지'] : null, (me.count || me.total) ? ['mmonth', '월별'] : null, (me.votes || me.wins.length) ? ['mvote', '받은 표'] : null, ['mshare', '공유'], (isAdmin() && d.awardAll && d.awardAll.length) ? ['mall', '전 회원 상장'] : null].filter(Boolean) : [];
   html += `
     <div class="wr-tabs">
       <div class="more-tabs" style="margin:0">
@@ -410,8 +480,9 @@ async function renderWrap(){
       ${aw.also.length ? `<div class="wr-cert-also">${aw.also.map(t => `<span>겸 ${esc(t)}</span>`).join('')}</div>` : ''}
       <div class="wr-cert-n">${esc(me.name)}</div>
       <div class="wr-cert-c">위 회원은 ${WRAP_YEAR}년 한 해 동안 ${esc(aw.cite)} 이 상장을 드립니다.</div>
-      <div class="wr-cert-f">${WRAP_YEAR}년 12월 31일<b>싸커피 SOCCOFFEE FC</b></div>
+      <div class="wr-cert-f">${WRAP_YEAR}년 12월 31일<img src="scf_logo.png" alt="싸커피 SOCCOFFEE FC" class="wr-cert-logo"></div>
     </div>
+    <button type="button" class="btn sm wr-cert-share" onclick="wrapShare('award')">상장 이미지 공유 · 저장</button>
     ${rows ? `<div class="wr-cert-more">이런 점도 눈에 띄었어요</div><div class="card">${rows}</div>` : ''}`;
       else if (rows) meHtml += `
     <div class="section-title" id="wrS-mtrait">나의 ${WRAP_YEAR}년은 이런 해${wrapQ('mtrait')}</div>
@@ -463,6 +534,22 @@ async function renderWrap(){
       <div class="wr-share one">
         <div class="wr-share-i"><div class="wr-thumb" id="wrThumbMe"><span>만드는 중…</span></div><button type="button" class="btn sm" onclick="wrapShare('me')">나의 ${WRAP_YEAR} 공유</button></div>
       </div>
+    </div>`;
+    if (isAdmin() && d.awardAll && d.awardAll.length) meHtml += `
+    <div class="section-title" id="wrS-mall">총괄 전용 · 전 회원 상장${wrapQ('mall')}</div>
+    <div class="wr-tip hidden" id="wrTip-mall">이 아래는 총괄에게만 보여요. 회원은 자기 상장만 봐요. 기록으로 알 수 없는 일(부상 · 경사 등)은 아래에서 특별상으로 직접 줄 수 있고, 특별상을 지우면 기록으로 정해진 상으로 돌아가요.</div>
+    <div class="card">
+      ${d.awardAll.map(a => `<div class="wr-row"><span class="wr-lb">${esc(a.name)}</span><span class="wr-nm">${esc(a.title)}${a.also && a.also.length ? ` <span class="wr-dim">겸 ${a.also.map(esc).join(' · ')}</span>` : ''}${a.special ? ` <button type="button" class="wr-sp-x" onclick="wrapSpDel(${a.id})">특별상 지우기</button>` : ''}<small>${esc(a.cite)}</small></span></div>`).join('')}
+    </div>
+    <div class="section-title">총괄 전용 · 특별상 주기</div>
+    <div class="card">
+      <select id="wrSpWho" class="wr-sp-in" onchange="wrapSpPick()"><option value="">회원 고르기</option>${d.awardAll.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
+      <div class="hint" id="wrSpNow" style="margin:0 0 8px"></div>
+      <input id="wrSpTitle" class="wr-sp-in" maxlength="24" placeholder="상 이름 (예: 위로상)">
+      <input id="wrSpTag" class="wr-sp-in" maxlength="30" placeholder="한 줄 별명 (예: 다시 뛸 날을 기다리며)">
+      <textarea id="wrSpCite" class="wr-sp-in" rows="3" maxlength="90" placeholder="문구 — '~기에'로 끝나게 (예: 큰 부상을 이겨 내고 돌아왔기에)"></textarea>
+      <div class="hint" style="margin:0 0 10px">상장에는 "위 회원은 ${WRAP_YEAR}년 한 해 동안 (문구) 이 상장을 드립니다."로 들어가요.</div>
+      <button type="button" class="btn sm" style="width:100%" onclick="wrapSpSave()">특별상 저장</button>
     </div>`;
   }
   let allHtml = '';
@@ -1055,14 +1142,14 @@ async function wrapPrepare(){
     im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="144" height="144">${svg}</svg>`); })))).filter(Boolean); } catch(e){ badgeImgs = []; }
   let bgImg = null;
   try { bgImg = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'scf_bg.png'; }); } catch(e){}
-  for (const kind of (d.me ? ['club', 'me'] : ['club'])) {
+  for (const kind of (d.me ? (d.me.award ? ['club', 'me', 'award'] : ['club', 'me']) : ['club'])) {
     try {
       const toBlob = cv => new Promise(r => { try { cv.toBlob(r, 'image/png'); } catch(e){ r(null); } });
       let blob = await toBlob(wrapDraw(kind, d, logo, bgImg, kind === 'me' ? badgeImgs : []));
       if (!blob && kind === 'me' && badgeImgs.length) blob = await toBlob(wrapDraw(kind, d, logo, bgImg, []));
       if (!blob) continue;
       if (_wrapFiles[kind] && _wrapFiles[kind].url) { try { URL.revokeObjectURL(_wrapFiles[kind].url); } catch(e){} }
-      const name = `soccoffee-${WRAP_YEAR}${kind === 'me' ? '-me' : ''}.png`;
+      const name = `soccoffee-${WRAP_YEAR}${kind === 'me' ? '-me' : kind === 'award' ? '-award' : ''}.png`;
       let file = null; try { file = new File([blob], name, { type: 'image/png' }); } catch(e){}
       _wrapFiles[kind] = { file, blob, name, url: URL.createObjectURL(blob) };
       wrapFillThumbs();
@@ -1071,7 +1158,7 @@ async function wrapPrepare(){
 }
 
 function wrapDraw(kind, d, logo, bg, badges){
-  const W = 1080, H = 1350, M = 84;
+  const W = 1080, H = kind === 'award' ? 1440 : 1350, M = 84;   // 상장은 1080×1440(2027-01-02 총괄), 나머지는 1080×1350
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
   const DISP = '"Anton", "Pretendard", sans-serif', BODY = '"Pretendard", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -1102,9 +1189,28 @@ function wrapDraw(kind, d, logo, bg, badges){
       text(it.label, bx + ww / 2, y + h + 38, `600 24px ${BODY}`, MUTED, 'center'); });
   };
   // 머리
-  if (logo) { const lh = 96, lw = logo.width / logo.height * lh; c.drawImage(logo, W - M - lw, 76, lw, lh); }   // 로고는 오른쪽 위, 영문 클럽명은 넣지 않는다
+  if (logo && kind !== 'award') { const lh = 96, lw = logo.width / logo.height * lh; c.drawImage(logo, W - M - lw, 76, lw, lh); }   // 로고는 오른쪽 위, 영문 클럽명은 넣지 않는다
 
-  if (kind === 'club') {
+  if (kind === 'award') {
+    // 상장 — 화면의 상장 카드와 같은 구성(상 이름 · 별명 · 겸하는 상 · 이름 · 문구 · 날짜). 가운데 정렬, 안쪽에 테두리 한 줄 더.
+    const aw = d.me.award, cx = W / 2, maxW = W - 2 * M - 60;
+    c.strokeStyle = 'rgba(221,214,182,.55)'; c.lineWidth = 3; c.strokeRect(58, 58, W - 116, H - 116);
+    const fit = (t, weight, size, min) => { let sz = size; while (sz > min && width(t, `${weight} ${sz}px ${BODY}`) > maxW) sz -= 2; return `${weight} ${sz}px ${BODY}`; };
+    const wrap = (t, font, mw) => { const out = []; let cur = ''; String(t).split(' ').forEach(w => { const nx = cur ? cur + ' ' + w : w; if (cur && width(nx, font) > mw) { out.push(cur); cur = w; } else cur = nx; }); if (cur) out.push(cur); return out; };
+    text('상      장', cx, 268, `800 40px ${BODY}`, MUTED, 'center');
+    text(aw.title, cx, 416, fit(aw.title, 800, 98, 54), GOLD, 'center');
+    text(aw.tag, cx, 490, `600 40px ${BODY}`, CREAM, 'center');
+    let y = 490;
+    if (aw.also.length) { y += 64; const al = '겸 ' + aw.also.join(' · '); text(al, cx, y, fit(al, 700, 30, 20), MUTED, 'center'); }
+    y += 60; line(cx - 90, y, cx + 90, y);
+    y += 124; text(d.me.name, cx, y, `800 70px ${BODY}`, CREAM, 'center');
+    const cf = `500 38px ${BODY}`, lines = wrap(`위 회원은 ${WRAP_YEAR}년 한 해 동안 ${aw.cite} 이 상장을 드립니다.`, cf, 780);
+    y += 48; lines.forEach(l => { y += 64; text(l, cx, y, cf, CREAM, 'center'); });
+    text(`${WRAP_YEAR}년 12월 31일`, cx, H - 306, `500 32px ${BODY}`, MUTED, 'center');
+    // 수여자 자리에는 글자 대신 싸커피 로고(2027-01-02 총괄). 로고를 못 불러오면 글자로 대신한다.
+    if (logo) { const lh = 132, lw = logo.width / logo.height * lh; c.drawImage(logo, cx - lw / 2, H - 278, lw, lh); }
+    else text('싸커피 SOCCOFFEE FC', cx, H - 200, `800 38px ${BODY}`, GOLD, 'center');
+  } else if (kind === 'club') {
     // 개인 카드와 같은 글씨 크기·배치(2026-12-13 총괄: 전체 카드 글씨가 너무 크다) — 제목 줄 → 지표 9개 → 월별 평균 참석
     text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
     let y = 300;
@@ -1155,8 +1261,9 @@ function wrapDraw(kind, d, logo, bg, badges){
       let bx = W - M - badges.length * slot;
       badges.forEach(b => { try { c.drawImage(b.im, bx + (slot - bs) / 2, y + 14, bs, bs); } catch(e){} text(SHORT[b.k] || b.nm, bx + slot / 2, y + 104, `600 23px ${BODY}`, MUTED, 'center'); bx += slot; }); }
   }
-  text('soccoffee.co.kr', M, H - 66, `600 26px ${BODY}`, MUTED);
-  text('@soccoffee__', W - M, H - 66, `600 26px ${BODY}`, MUTED, 'right');
+  const fy = kind === 'award' ? H - 92 : H - 66;   // 상장은 안쪽 테두리와 겹치지 않게 조금 위로
+  text('soccoffee.co.kr', M, fy, `600 26px ${BODY}`, MUTED);
+  text('@soccoffee__', W - M, fy, `600 26px ${BODY}`, MUTED, 'right');
   return cv;
 }
 

@@ -1204,5 +1204,8 @@
   .wr-cert-n { margin-top: 18px; font-size: 19px; font-weight: 800; color: var(--text); }
   .wr-cert-c { margin: 10px auto 0; max-width: 300px; font-size: 13.5px; line-height: 1.75; color: var(--text); word-break: keep-all; }
   .wr-cert-f { margin-top: 18px; font-size: 11.5px; color: var(--muted); }
-  .wr-cert-f b { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 800; letter-spacing: .04em; color: var(--coffee-2); }
+  .wr-cert-logo { display: block; height: 46px; width: auto; margin: 8px auto 0; }
+  .btn.sm.wr-cert-share { display: block; width: 100%; margin: 0 0 16px; padding: 11px; }
   .wr-cert-more { margin: 2px 4px 8px; font-size: 12px; font-weight: 800; color: var(--muted); }
+  .wr-sp-in { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; }
+  .wr-sp-x { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }

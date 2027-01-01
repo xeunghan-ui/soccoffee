@@ -2542,14 +2542,17 @@ async function refreshAttBadge(){
 }
 
 // 신규 콘텐츠 점(dot): 카풀(새 글) · 투표(투표 가능·미투표) → 멤버 탭/서브탭에 표시
+// 카풀 점: 아직 출발 전인 카풀 가운데 안 본 글이 있을 때만. 매치(출발 시각)가 지나면 안 봤어도 점이 저절로 꺼진다(2027-01-03 총괄).
+// 카풀 목록의 '예정 / 지난 카풀' 구분(departureMs)과 같은 기준.
+function ridesHasNew(rides, seen, now){
+  return (rides || []).some(r => (r.created_at || '') > (seen || '') && departureMs(r) >= now);
+}
 async function refreshNewBadges(){
   const me = getMe();
   let ridesNew = false, potmNew = false;
   try {
     const rides = await fetchRides();
-    const newest = (rides[0] && rides[0].created_at) || '';
-    const seen = localStorage.getItem('seen_rides') || '';
-    ridesNew = !!newest && newest > seen;
+    ridesNew = ridesHasNew(rides, localStorage.getItem('seen_rides') || '', Date.now());
   } catch(e){}
   try {
     if (me != null && isVotingOpen() && votingMembers(potmMonth()).some(m=>m.id===me)) {

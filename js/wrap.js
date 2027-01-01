@@ -629,7 +629,7 @@ async function renderWrap(){
   // 이미지 저장은 화면 아래 떠 있는 동그란 아이콘 버튼으로(2027-01-03 총괄: 맨 아래 버튼은 잘 안 보인다 → 플로팅, 글자 대신 저장 아이콘) — 나의 결산은 결산 + 상장 두 장, 전체 결산은 한 장
   const fabKinds = (_wrapTab === 'me' && me) ? (me.award ? `['me','award']` : `'me'`) : ((_wrapTab === 'rp' || _wrapTab === 'bt') ? '' : `'club'`);
   el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : _wrapTab === 'rp' ? rpHtml : _wrapTab === 'bt' ? btHtml : allHtml)
-    + (fabKinds ? `<button type="button" class="wr-fab" aria-label="이미지 저장" title="이미지 저장" onclick="wrapShare(${fabKinds})"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 19.5h14"/></svg></button>` : '');
+    + (fabKinds ? `<button type="button" class="wr-fab" aria-label="이미지 저장" title="이미지 저장" onclick="wrapShare(${fabKinds})"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 19.5h14"/></svg></button>` : '');
   wrapStickWatch();
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
 }

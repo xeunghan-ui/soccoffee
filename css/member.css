@@ -1188,6 +1188,7 @@
   /* 결산 — 한 해의 특징(2027-01-01) */
   .wr-tr-tags { margin-bottom: 4px; }
   .wr-tr { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); }
+  .wr-tr:first-child { padding-top: 2px; }
   .wr-tr:last-child { border-bottom: 0; padding-bottom: 2px; }
   .wr-tr-n { flex: 0 0 auto; width: 22px; font-family: var(--disp); font-size: 24px; line-height: 1; color: var(--gold); text-align: center; }
   .wr-tr-t { font-size: 15.5px; font-weight: 800; color: var(--text); }

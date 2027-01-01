@@ -140,6 +140,7 @@ async function wrapLoad(){
     try { const st = await memberStats(meId, meP.joinDate); me.join = st.join || meP.joinDate || null; me.months = st.months; } catch(e){ me.join = meP.joinDate || null; me.months = null; }
     try { const w = computeWinStats(matches)[meId]; me.win = (w && w.played) ? Math.round((w.w + w.d * 0.5) / w.played * 100) : null; } catch(e){ me.win = null; }
     me.bestMonth = me.monthly.filter(x => x.mine).sort((x, y) => y.mine - x.mine || x.m - y.m)[0] || null;
+    try { const el = rateElig.map(p => rateAll[p.id].rate); me.traits = wrapMyTraits(me, meP, sess, el.length ? el.reduce((x, y) => x + y, 0) / el.length : null); } catch(e){ me.traits = []; }
   }
 
   // ── 한 해의 특징(2027-01-01 총괄 요청) — 기록에서 뚜렷하게 드러난 것만 문장으로 뽑는다. 기준에 못 미치면 그 줄은 내지 않는다(없는 특징을 지어내지 않게).
@@ -198,6 +199,53 @@ async function wrapLoad(){
   return _wrapData;
 }
 
+/* ---------- 나의 결산 '나의 2026년은 이런 해' (2027-01-01 총괄: 특징은 회원마다 자기 기록을 분석해서) ----------
+   내 기록에서 뚜렷하게 드러난 것만 골라 최대 4줄. 기준에 못 미치는 줄은 내지 않고, 깎아내리는 표현은 쓰지 않는다
+   (출석이 적은 회원에게 '평균보다 낮아요' 같은 줄을 만들지 않는다). 점수가 높은 것부터 보여 준다.
+   me 는 wrapLoad 가 만든 내 기록, sess 는 결산 기간의 모든 모임, clubAvg 는 출석 순위가 매겨진 회원들의 평균 출석률. */
+function wrapJosa(word, withJong, noJong){ const h = wrapHan(String(word || '').slice(-1)); return h ? (h.jong ? withJong : noJong) : `${withJong}(${noJong})`; }
+function wrapMyTraits(me, meP, sess, clubAvg){
+  const out = [], add = (score, k, t, s) => out.push({ score, k, t, s }), r0 = v => Math.round(v);
+  // ① 합류
+  if (me.isNew) add(95, 'new', '싸커피에 합류한 해', !me.count ? `${me.isNew}월에 합류했어요.`   // 합류 뒤 참석이 적으면 '몇 번 가운데'를 붙이지 않는다
+    : me.count * 2 >= me.counted ? `${me.isNew}월에 합류해서 모임 ${me.counted}번 가운데 ${me.count}번 나왔어요.` : `${me.isNew}월에 합류해서 ${me.count}번 함께했어요.`);
+  // ② 출석 — 절반 이상 나온 회원에게만
+  if (me.rate != null && me.counted >= 8 && me.rate >= 50) {
+    const diff = clubAvg != null ? r0(me.rate) - r0(clubAvg) : 0;
+    const t = me.rate >= 90 ? '거의 빠지지 않은 해' : me.rate >= 75 ? '꾸준히 자리를 지킨 해' : '절반 이상 함께한 해';
+    add(me.rate >= 90 ? 90 : me.rate >= 75 ? 75 : 55, 'att', t, `집계된 모임 ${me.counted}번 가운데 ${me.count}번 나왔어요(${r0(me.rate)}%).${me.rank && me.rank <= 10 ? ` 출석률 ${me.rank}위예요.` : ''}${diff >= 5 ? ` 회원 평균(${r0(clubAvg)}%)보다 ${diff}%p 높아요.` : ''}`);
+  }
+  // ③ 흐름 — 상반기와 하반기
+  { const h1 = rkAtt(meP, sess.filter(x => x.date.slice(5,7) <= '06')), h2 = rkAtt(meP, sess.filter(x => x.date.slice(5,7) >= '07'));
+    if (h1.counted >= 6 && h2.counted >= 6) { const a = r0(h1.rate), b = r0(h2.rate), df = b - a;
+      if (df >= 15) add(60 + Math.min(20, df / 2), 'up', '하반기에 더 자주 나온 해', `출석률이 상반기 ${a}%에서 하반기 ${b}%로 올랐어요.`);
+      else if (df <= -15) add(60 + Math.min(20, -df / 2), 'down', '상반기에 더 뜨거웠던 해', `출석률이 상반기 ${a}%, 하반기 ${b}%였어요.`); } }
+  // ④ 한 번도 안 빠진 달 — 출석이 아주 높은 회원은 ②와 겹치므로 뺀다
+  if (me.rate != null && me.rate < 90) { const full = [];
+    for (let m = 1; m <= 12; m++) { const mm = String(m).padStart(2, '0'), r = rkAtt(meP, sess.filter(x => x.date.slice(5,7) === mm)); if (r.counted >= 2 && r.attended === r.counted) full.push(m); }
+    if (full.length >= 3) add(58 + full.length, 'full', `한 번도 안 빠진 달이 ${full.length}번 있던 해`, `${full.join(' · ')}월엔 그달 모임에 모두 나왔어요.`); }
+  // ⑤ 수상 · 받은 표
+  if (me.wins && me.wins.length) add(88, 'win', '동료들이 알아본 해', `투표 1위 — ${me.wins.slice(0, 3).join(' · ')}${me.wins.length > 3 ? ` 등 ${me.wins.length}번` : ''}. 올해 받은 표는 모두 ${me.votes}표예요.`);
+  else if (me.votes >= 5) { const vb = me.votesBy || {}, cats = [['thanks', '감사', '고마운 사람으로 꼽힌 해'], ['growth', '성장', '성장을 인정받은 해'], ['mvp', '이달의 선수', '이달의 선수 후보로 꼽힌 해']];
+    const top = cats.slice().sort((x, y) => (vb[y[0]] || 0) - (vb[x[0]] || 0))[0], n = vb[top[0]] || 0;
+    if (n * 2 >= me.votes) add(66, 'vote', top[2], `받은 ${me.votes}표 가운데 ${n}표가 '${top[1]}' 부문이에요.`);
+    else add(50, 'vote', '동료들의 표를 받은 해', `올해 ${me.votes}표를 받았어요.`); }
+  // ⑥ 리그
+  { const lg = [].concat(...(me.monthly || []).map(x => x.events || [])).filter(e => e.res), w = lg.filter(e => e.res === '승').length, dr = lg.filter(e => e.res === '무').length, l = lg.filter(e => e.res === '패').length;
+    if (lg.length >= 2) { const rec = [w ? w + '승' : '', dr ? dr + '무' : '', l ? l + '패' : ''].filter(Boolean).join(' ');
+      add(!l && w ? 72 : 52, 'league', !l && w ? '리그에서 지지 않은 해' : `리그를 ${lg.length}번 뛴 해`, l > w ? `팀 리그 ${lg.length}번에 나섰어요.` : `팀 리그 ${lg.length}번에서 ${rec}.`); } }   // 진 경기가 더 많으면 전적은 적지 않는다
+  // ⑦ 풋살 밖 모임
+  { const evAll = sess.filter(x => (x.type || '풋살') !== '풋살').length;
+    if (evAll >= 3 && me.events >= 3) add(50 + me.events, 'event', '풋살 밖에서도 함께한 해', `회식 · 야유회 같은 모임 ${evAll}번 가운데 ${me.events}번 함께했어요.`); }
+  // ⑧ 가장 자주 함께 뛴 멤버
+  if (me.buddies && me.buddies[0] && me.buddies[0].v >= 12) { const b0 = me.buddies[0];
+    add(46, 'buddy', `${b0.name}${wrapJosa(b0.name, '과', '와')} 가장 많이 뛴 해`, `내가 나온 ${me.total}번 가운데 ${b0.v}번을 같이 뛰었어요.`); }
+  // ⑨ 쉬어 간 달
+  if (me.dormMonths >= 2 && me.count >= 5) add(42, 'rest', '쉬어 가며 이어 간 해', `${me.dormMonths}달은 쉬었고, 그 밖의 달엔 모임 ${me.counted}번 가운데 ${me.count}번 함께했어요.`);
+  if (!out.length && me.total > 0) add(1, 'base', '싸커피와 함께한 해', `올해 모임에 ${me.total}번 함께했어요.`);
+  return out.sort((x, y) => y.score - x.score).slice(0, 4);
+}
+
 // 결산 연도의 뱃지 — member.js badgeCompute/badgeComputeFull 과 같은 규칙이되, 연도(WRAP_YEAR)와 기준일(WRAP_CUT)을 고정한다
 // (badgeCompute 는 '올해'를 쓰므로 1월에 결산을 열면 새해 뱃지가 나온다)
 async function wrapBadges(tp, tb){
@@ -236,7 +284,7 @@ async function renderWrap(){
   const showAll = _wrapTab === 'all';
   const secs = [d.traits.length ? ['trait', '특징'] : null, ['num', '숫자'], d.firsts.length ? ['first', '시작'] : null, ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
   // 나의 결산 섹션 칩 — 아래 meHtml 의 섹션 노출 조건과 같게 맞춘다
-  const secsMe = me ? [['mcard', '기록'], me.count ? ['myear', '한 해'] : null, (me.badges && typeof BADGE_DEFS !== 'undefined') ? ['mbadge', '뱃지'] : null, (me.count || me.total) ? ['mmonth', '월별'] : null, (me.votes || me.wins.length) ? ['mvote', '받은 표'] : null, ['mshare', '공유']].filter(Boolean) : [];
+  const secsMe = me ? [['mcard', '기록'], (me.traits && me.traits.length) ? ['mtrait', '특징'] : null, me.count ? ['myear', '한 해'] : null, (me.badges && typeof BADGE_DEFS !== 'undefined') ? ['mbadge', '뱃지'] : null, (me.count || me.total) ? ['mmonth', '월별'] : null, (me.votes || me.wins.length) ? ['mvote', '받은 표'] : null, ['mshare', '공유']].filter(Boolean) : [];
   html += `
     <div class="wr-tabs">
       <div class="more-tabs" style="margin:0">
@@ -269,6 +317,12 @@ async function renderWrap(){
         <div><div class="v">${me.badgeGot == null ? '—' : me.badgeGot + '개'}</div><div class="k">뱃지</div></div>
       </div>
       <div class="wr-tip in hidden" id="wrTip-mcard">모두 ${WRAP_YEAR}년 기록이에요. 랭킹 탭과 같은 기준이에요. 출석률은 휴면한 달과 가입 전 기간을 빼고 계산하고, 휴면율은 올해 재적한 달 중 휴면한 달의 비율이에요.${me.rank ? '' : ` 순위는 ${d.rateMin}번 이상 집계된 회원만 매겨요.`}</div>
+    </div>`;
+    if (me.traits && me.traits.length) meHtml += `
+    <div class="section-title" id="wrS-mtrait">나의 ${WRAP_YEAR}년은 이런 해${wrapQ('mtrait')}</div>
+    <div class="wr-tip hidden" id="wrTip-mtrait">내 기록에서 뚜렷하게 드러난 것만 골랐어요(최대 4가지). 출석률은 위 카드와 같은 기준이고, 회원 평균은 출석 순위가 매겨진 회원들의 평균이에요.</div>
+    <div class="card">
+      ${me.traits.map((x, i) => `<div class="wr-tr"><span class="wr-tr-n">${i + 1}</span><div><div class="wr-tr-t">${esc(x.t)}</div><div class="wr-tr-s">${esc(x.s)}</div></div></div>`).join('')}
     </div>`;
     if (me.count) meHtml += `
     <div class="section-title" id="wrS-myear">나의 한 해</div>
@@ -320,7 +374,7 @@ async function renderWrap(){
   }
   let allHtml = '';
   if (d.traits.length) allHtml += `
-    <div class="section-title" id="wrS-trait">${WRAP_YEAR}년은 이런 해${wrapQ('trait')}</div>
+    <div class="section-title" id="wrS-trait">싸커피의 ${WRAP_YEAR}년은 이런 해${wrapQ('trait')}</div>
     <div class="wr-tip hidden" id="wrTip-trait">기록에서 뚜렷하게 드러난 것만 뽑았어요. 풋살 기록만으로 계산해서(회식 · 야유회 같은 모임 제외), 모든 일정을 합친 아래 '월별 평균 참석'과는 숫자가 조금 달라요.</div>
     <div class="card">
       <div class="wr-chips wr-tr-tags">${d.traits.map(x => `<span class="wr-chip">${esc(x.tag)}</span>`).join('')}</div>

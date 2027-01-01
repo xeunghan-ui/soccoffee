@@ -265,7 +265,7 @@ function wrapMyTraits(me, meP, sess, clubAvg){
      가장 앞의 것이 상 이름이 되고 나머지는 '겸'으로 붙는다. 1등이 아닌 사람에게 왕 이름을 넘기지 않는다.
    · 그 밖의 회원: 자기 기록에서 가장 두드러진 것 하나로 상을 정한다(점수가 가장 높은 후보). 모두 칭찬하는 상만 있다.
    · 달과 묶인 상은 이름에 그 달을 적는다(2027-01-02 총괄): '7월의 성장상', '2·7·9·12월 개근상', '10월의 새싹상', '6월 리그 감독상'.
-   · 새 멤버(2027-01-02 총괄): 새싹상은 합류한 지 석 달 안쪽(앱의 '신규' 기준과 같다)만. 잘 적응한 새 멤버는 '폭풍 적응상', 복귀 회원은 '컴백상'.
+   · 새 멤버(2027-01-02 총괄): 합류한 지 석 달 안쪽(앱의 '신규' 기준과 같다)만 새싹 · 기대주 — 2번 이하로 나왔으면 '새싹상', 3번 이상이면 '기대주상'(2027-01-03 총괄: 기대주가 더 쳐주는 느낌). 잘 적응한 새 멤버는 '폭풍 적응상', 복귀 회원은 '컴백상'.
    S = 회원별 기록(wrapAwardStats 가 만든다), ctx = { nSess, evAll, lgAll }.
    돌려주는 값 = { 회원 id: { k, title, tag, cite, also:[겸하는 상 이름], tk } } — tk 는 같은 내용을 담은 '특징' 줄의 종류(겹쳐 보이지 않게). */
 function wrapAwardPick(S, ctx){
@@ -312,8 +312,8 @@ function wrapAwardPick(S, ctx){
       else add(Math.min(70, 52 + x.votes), 'vote', '동료들의 한 표상', '곳곳에서 표를 받은 사람', `동료들에게 ${x.votes}표를 고루 받았기에`, 'vote'); }
     // 새 멤버 · 복귀
     if (x.newM && x.counted >= 8 && x.rate >= 60) add(70 + (x.rate - 60) / 2, 'adapt', '폭풍 적응상', '오자마자 주전', `${x.newM}월에 합류해 그 뒤 모임 ${x.counted}번 가운데 ${x.att}번(${r0(x.rate)}%)을 나오며 빠르게 자리를 잡았기에`, 'new');
-    if (x.newM && x.fresh) { if (x.att >= 3) add(68, 'new', `${x.newM}월의 새싹상`, '올해 심은 씨앗', `${x.newM}월에 합류해 벌써 ${x.att}번을 함께했기에`, 'new');
-      else add(68, 'new', `${Number(WRAP_YEAR) + 1} 기대주상`, '내년이 더 기대되는 사람', `${x.newM}월에 싸커피의 새 식구가 되어 ${Number(WRAP_YEAR) + 1}년을 기대하게 했기에`, 'new'); }
+    if (x.newM && x.fresh) { if (x.att >= 3) add(68, 'new', `${Number(WRAP_YEAR) + 1} 기대주상`, '내년이 더 기대되는 사람', `${x.newM}월에 합류해 벌써 ${x.att}번을 함께하며 ${Number(WRAP_YEAR) + 1}년을 기대하게 했기에`, 'new');
+      else add(68, 'new', `${x.newM}월의 새싹상`, '올해 심은 씨앗', `${x.newM}월에 싸커피의 새 식구가 되어 이제 막 싹을 틔웠기에`, 'new'); }
     if (x.ret) add(86, 'ret', `${x.ret.m}월의 컴백상`, '돌아와서 반가운 사람', x.ret.att >= 3 ? `${x.ret.m}월에 돌아와 ${x.ret.att}번을 함께하며 다시 자리를 잡았기에` : `${x.ret.m}월에 싸커피로 돌아왔기에`, 'ret');
     // 리그 · 모임 · 카풀 · 단짝
     if (x.cap && x.cap.length) { const cp = x.cap[0]; add(76, 'cap', `${x.cap.map(v => v.m).join('·')}월 리그 감독상`, '팀을 이끈 사람', `${cp.m}월 팀 리그에서 ${cp.side} 감독을 맡아 ${cp.won ? '팀을 승리로 이끌었기에' : '팀을 이끌었기에'}`, 'league'); }

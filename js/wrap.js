@@ -626,7 +626,10 @@ async function renderWrap(){
   if (_wrapTab === 'rp') { try { await wrapRpLoad(); } catch(e){ _wrapRp = null; } rpHtml = wrapRpHtml(); }
   let btHtml = '';
   if (_wrapTab === 'bt') { try { await wrapBtLoad(); } catch(e){ _wrapBt = null; } btHtml = `<div id="wrBt">${wrapBtHtml()}</div>`; }
-  el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : _wrapTab === 'rp' ? rpHtml : _wrapTab === 'bt' ? btHtml : allHtml);
+  // 이미지 저장은 화면 아래 떠 있는 버튼으로(2027-01-03 총괄: 맨 아래 버튼은 잘 안 보인다) — 나의 결산은 결산 + 상장 두 장, 전체 결산은 한 장
+  const fabKinds = (_wrapTab === 'me' && me) ? (me.award ? `['me','award']` : `'me'`) : ((_wrapTab === 'rp' || _wrapTab === 'bt') ? '' : `'club'`);
+  el.innerHTML = html + (_wrapTab === 'me' && me ? meHtml : _wrapTab === 'rp' ? rpHtml : _wrapTab === 'bt' ? btHtml : allHtml)
+    + (fabKinds ? `<button type="button" class="wr-fab" onclick="wrapShare(${fabKinds})">이미지 저장</button>` : '');
   wrapStickWatch();
   if (_wrapFiles.club) wrapFillThumbs(); else wrapPrepare();
 }

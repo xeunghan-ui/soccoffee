@@ -329,11 +329,9 @@ function wrapAwardPick(S, ctx){
   });
   return out;
 }
-// 상장에서 크게 보이는 줄(head)과 그 아래 줄(sub). 기록으로 정해진 상은 캐릭터(tag)를 크게, 상 이름을 그 아래에(2027-01-03 총괄: 캐릭터를 메인으로).
-// 총괄이 직접 준 특별상은 상 이름이 곧 주인공이라 그대로 상 이름을 크게 둔다.
+// 상장에서 크게 보이는 줄(head)과 그 아래 줄(sub). 큰 글씨는 상 이름, 그 아래 한 줄이 캐릭터(2027-01-03 총괄: 캐릭터를 큰 글씨로 올려 봤다가 '아래 한 줄만 캐릭터'로 확정).
 function wrapAwardFace(aw){
-  if (!aw) return { head: '', sub: '' };
-  return (aw.special || !aw.tag) ? { head: aw.title, sub: aw.tag || '' } : { head: aw.tag, sub: aw.title };
+  return aw ? { head: aw.title, sub: aw.tag || '' } : { head: '', sub: '' };
 }
 // 특별상 — 기록으로는 알 수 없는 일(부상 · 경사 등)로 총괄이 직접 주는 상. current.wrapAwards[연도][회원 id] = { title, tag, cite }.
 // 개인 사정이 담기므로 코드가 아니라 설정에 두고, 나의 결산 아래 '총괄 전용'에서 넣고 지운다(2027-01-02 총괄).

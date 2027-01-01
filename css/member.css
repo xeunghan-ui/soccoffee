@@ -1148,7 +1148,7 @@
   .wr-bar.off em { color: var(--muted); font-weight: 500; }
   .wr-share-i { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
   .wr-share-i .btn { width: 100%; padding: 10px 6px; }
-  .wr-thumb { aspect-ratio: 4 / 5; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--deep); display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: var(--muted); }
+  .wr-thumb { aspect-ratio: 3 / 4; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--deep); display: flex; align-items: center; justify-content: center; font-size: 11.5px; color: var(--muted); }
   .wr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   /* 결산 — 베스트 팀(2026-12-31) */
   .wr-tabs .more-tab { white-space: nowrap; padding-left: 2px; padding-right: 2px; min-width: 0; letter-spacing: -.3px; }
@@ -1205,7 +1205,7 @@
   .wr-cert-c { margin: 10px auto 0; max-width: 300px; font-size: 13.5px; line-height: 1.75; color: var(--text); word-break: keep-all; }
   .wr-cert-f { margin-top: 18px; font-size: 11.5px; color: var(--muted); }
   .wr-cert-logo { display: block; height: 46px; width: auto; margin: 8px auto 0; }
-  .btn.sm.wr-cert-share { display: block; width: 100%; margin: 0 0 16px; padding: 11px; }
+  .btn.sm.wr-save-all { display: block; width: 100%; margin: 12px 0 0; padding: 11px; }
   .wr-cert-more { margin: 2px 4px 8px; font-size: 12px; font-weight: 800; color: var(--muted); }
   .wr-sp-in { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; }
   .wr-sp-x { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }

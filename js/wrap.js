@@ -482,7 +482,6 @@ async function renderWrap(){
       <div class="wr-cert-c">위 회원은 ${WRAP_YEAR}년 한 해 동안 ${esc(aw.cite)} 이 상장을 드립니다.</div>
       <div class="wr-cert-f">${WRAP_YEAR}년 12월 31일<img src="scf_logo.png" alt="싸커피 SOCCOFFEE FC" class="wr-cert-logo"></div>
     </div>
-    <button type="button" class="btn sm wr-cert-share" onclick="wrapShare('award')">상장 이미지 공유 · 저장</button>
     ${rows ? `<div class="wr-cert-more">이런 점도 눈에 띄었어요</div><div class="card">${rows}</div>` : ''}`;
       else if (rows) meHtml += `
     <div class="section-title" id="wrS-mtrait">나의 ${WRAP_YEAR}년은 이런 해${wrapQ('mtrait')}</div>
@@ -529,11 +528,13 @@ async function renderWrap(){
     </div>`;
     meHtml += `
     <div class="section-title" id="wrS-mshare">공유하기${wrapQ('mshare')}</div>
-    <div class="wr-tip hidden" id="wrTip-mshare">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요. 내 기록만 들어가요.</div>
+    <div class="wr-tip hidden" id="wrTip-mshare">인스타그램 · 카카오톡에 올릴 수 있는 이미지예요(1080×1440). 내 기록만 들어가요.${me.award ? ' 버튼 하나로 결산과 상장 두 장이 함께 나와요.' : ''}</div>
     <div class="card">
-      <div class="wr-share one">
-        <div class="wr-share-i"><div class="wr-thumb" id="wrThumbMe"><span>만드는 중…</span></div><button type="button" class="btn sm" onclick="wrapShare('me')">나의 ${WRAP_YEAR} 공유</button></div>
+      <div class="wr-share${me.award ? '' : ' one'}">
+        <div class="wr-share-i"><div class="wr-thumb" id="wrThumbMe"><span>만드는 중…</span></div></div>
+        ${me.award ? `<div class="wr-share-i"><div class="wr-thumb" id="wrThumbAward"><span>만드는 중…</span></div></div>` : ''}
       </div>
+      <button type="button" class="btn sm wr-save-all" onclick="wrapShare(${me.award ? `['me','award']` : `'me'`})">이미지로 저장</button>
     </div>`;
     if (isAdmin() && d.awardAll && d.awardAll.length) meHtml += `
     <div class="section-title" id="wrS-mall">총괄 전용 · 전 회원 상장${wrapQ('mall')}</div>
@@ -1127,10 +1128,10 @@ function wrapGo(k){
   wrapSecOn(k);
 }
 function wrapFillThumbs(){
-  [['club', 'wrThumbClub'], ['me', 'wrThumbMe']].forEach(([k, id]) => { const th = document.getElementById(id); if (th && _wrapFiles[k]) th.innerHTML = `<img src="${_wrapFiles[k].url}" alt="공유 이미지 미리보기">`; });
+  [['club', 'wrThumbClub'], ['me', 'wrThumbMe'], ['award', 'wrThumbAward']].forEach(([k, id]) => { const th = document.getElementById(id); if (th && _wrapFiles[k]) th.innerHTML = `<img src="${_wrapFiles[k].url}" alt="공유 이미지 미리보기">`; });
 }
 
-/* ---------- 공유 이미지 (1080×1350, 인스타 4:5) ---------- */
+/* ---------- 공유 이미지 (1080×1440, 3:4 — 2027-01-03 총괄: 전부 1080×1440으로) ---------- */
 async function wrapPrepare(){
   const d = _wrapData; if (!d) return;
   try { if (document.fonts && document.fonts.load) await Promise.race([Promise.all([document.fonts.load('120px Anton'), document.fonts.load('800 40px Pretendard')]), new Promise(r => setTimeout(r, 2500))]); } catch(e){}
@@ -1158,7 +1159,7 @@ async function wrapPrepare(){
 }
 
 function wrapDraw(kind, d, logo, bg, badges){
-  const W = 1080, H = kind === 'award' ? 1440 : 1350, M = 84;   // 상장은 1080×1440(2027-01-02 총괄), 나머지는 1080×1350
+  const W = 1080, H = 1440, M = 84;   // 나의 · 전체 · 상장 모두 1080×1440(2027-01-03 총괄)
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
   const DISP = '"Anton", "Pretendard", sans-serif', BODY = '"Pretendard", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -1213,25 +1214,25 @@ function wrapDraw(kind, d, logo, bg, badges){
   } else if (kind === 'club') {
     // 개인 카드와 같은 글씨 크기·배치(2026-12-13 총괄: 전체 카드 글씨가 너무 크다) — 제목 줄 → 지표 9개 → 월별 평균 참석
     text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
-    let y = 300;
+    let y = 320;
     const yw = width(WRAP_YEAR, `108px ${DISP}`);
     text(WRAP_YEAR, M, y, `108px ${DISP}`, CREAM);
     y += 44; line(M, y, W - M, y); y += 10;
     const cells = [[d.nSess + '번', '전체 일정'], [d.nFutsal + '번', '풋살'], [(d.nSess - d.nFutsal) + '번', '모임 · 행사'],
       [d.totalAtt.toLocaleString() + '명', '누적 참석'], [d.avg + '명', '평균 참석'], [d.maxS ? d.maxS.n + '명' : '—', '최다 참석'],
       [d.uniq + '명', '함께한 멤버'], [d.newbies.length + '명', '새 멤버'], [d.guests + '명', '게스트']];
-    const rh = 160, gw = (W - M * 2) / 3;
+    const rh = 175, gw = (W - M * 2) / 3;
     cells.forEach(([v, l], i) => { const cx = M + (i % 3) * gw + gw / 2, cy = y + Math.floor(i / 3) * rh;
       text(v, cx, cy + 78, `800 50px ${BODY}`, CREAM, 'center'); text(l, cx, cy + 124, `500 28px ${BODY}`, MUTED, 'center'); });
     y += rh * 3 + 6; line(M, y, W - M, y);
     text('월별 평균 참석', M, y + 46, `700 26px ${BODY}`, MUTED);
-    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, y + 96, W - M * 2, 170, true);
+    bars(d.months.map(x => ({ label: x.m, v: x.n ? x.avg : 0 })), M, y + 96, W - M * 2, 195, true);
   } else {
     const me = d.me, pf = me.profile || {};
     // 홈 '내 프로필' 카드의 글씨 비율(화면 1px ≈ 이미지 2.7px)로, 데이터 중심: 등번호·이름·포지션 → 지표 9개 → 월별 참석 → 뱃지
     text(`${WRAP_YEAR} 결산`, M + 4, 140, `800 38px ${BODY}`, MINT);
     // 등번호 · 이름 · 포지션
-    let y = 300;
+    let y = 320;
     const jw = me.jersey != null ? width(me.jersey, `108px ${DISP}`) : 0;
     if (me.jersey != null) text(me.jersey, M, y, `108px ${DISP}`, CREAM);
     const nx = M + jw + (jw ? 34 : 0), nf = `800 52px ${BODY}`;
@@ -1244,15 +1245,15 @@ function wrapDraw(kind, d, logo, bg, badges){
     const cells = [[me.total + '회', '전체 일정 참여'], [me.futsal + '회', '풋살 참여'], [me.events + '회', '모임 · 행사 참여'],
       [me.rate == null ? '—' : Math.round(me.rate) + '%', '출석률'], [me.rank ? me.rank + '위' : '—', '출석률 순위'], [me.dormRate == null ? '—' : Math.round(me.dormRate) + '%', '휴면율'],
       [me.win == null ? '—' : me.win + '%', '승률'], [me.votes + '표', '받은 표'], [me.badgeGot == null ? '—' : me.badgeGot + '개', '뱃지']];
-    const rh = 160, gw = (W - M * 2) / 3;
+    const rh = 175, gw = (W - M * 2) / 3;
     cells.forEach(([v, l], i) => { const cx = M + (i % 3) * gw + gw / 2, cy = y + Math.floor(i / 3) * rh;
       text(v, cx, cy + 78, `800 50px ${BODY}`, CREAM, 'center'); text(l, cx, cy + 124, `500 28px ${BODY}`, MUTED, 'center'); });
     y += rh * 3 + 6;
     // 월별 참석
     line(M, y, W - M, y);
     text('월별 참석', M, y + 46, `700 26px ${BODY}`, MUTED);
-    bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, y + 88, W - M * 2, 118, false);
-    y += 88 + 118 + 62;
+    bars(me.monthly.map(x => ({ label: x.m, v: x.mine, off: x.dorm ? '휴' : '' })), M, y + 88, W - M * 2, 143, false);
+    y += 88 + 143 + 62;
     // 획득한 뱃지
     // 아이콘 아래에 짧은 이름 — 무슨 뱃지인지 한눈에(2026-12-13 총괄)
     if (badges && badges.length) { const SHORT = { summer: '여름', winter: '겨울', league: '리그', soccer: '축구', dinner: '회식', outing: '야유회', day: '데이', driver: '카풀' };
@@ -1267,18 +1268,20 @@ function wrapDraw(kind, d, logo, bg, badges){
   return cv;
 }
 
+// kind: 'club' | 'me' | 'award' 또는 배열(['me','award'] — 결산과 상장을 버튼 하나로, 2027-01-03 총괄)
 async function wrapShare(kind){
-  const f = _wrapFiles[kind];
-  if (!f) { toast('이미지를 만드는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
+  const kinds = Array.isArray(kind) ? kind : [kind], fs = kinds.map(k => _wrapFiles[k]);
+  if (fs.some(f => !f)) { toast('이미지를 만드는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
   try {
-    if (f.file && navigator.canShare && navigator.canShare({ files: [f.file] })) { await navigator.share({ files: [f.file], title: `싸커피 ${WRAP_YEAR} 결산` }); return; }
+    const files = fs.map(f => f.file);
+    if (files.every(Boolean) && navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title: `싸커피 ${WRAP_YEAR} 결산` }); return; }
   } catch(e){ if (e && e.name === 'AbortError') return; }
   // 공유 시트를 못 쓰는 환경(일부 앱 내 브라우저·PC): 미리보기 + 저장
   let h = document.getElementById('mmHost'); if (!h) { h = document.createElement('div'); h.id = 'mmHost'; document.body.appendChild(h); }
   h.innerHTML = `<div class="mm-back" onclick="if(event.target===this)closeMemberCard()"><div class="mm-box">
     <div class="mm-head"><div class="mm-name">이미지 저장</div><button class="mm-x" onclick="closeMemberCard()">×</button></div>
-    <img src="${f.url}" alt="공유 이미지" style="width:100%;border-radius:10px;display:block;margin:6px 0 10px">
-    <a class="btn" href="${f.url}" download="${f.name}" style="display:block;text-align:center;text-decoration:none">이미지 저장</a>
+    ${fs.map(f => `<img src="${f.url}" alt="공유 이미지" style="width:100%;border-radius:10px;display:block;margin:6px 0 10px">
+    <a class="btn" href="${f.url}" download="${f.name}" style="display:block;text-align:center;text-decoration:none;margin-bottom:14px">이미지 저장</a>`).join('')}
     <div class="hint" style="margin:8px 0 0">저장이 안 되면 이미지를 길게 눌러 '사진에 저장'을 선택하세요.</div>
   </div></div>`;
 }

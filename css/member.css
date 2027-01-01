@@ -1193,3 +1193,16 @@
   .wr-tr-n { flex: 0 0 auto; width: 22px; font-family: var(--disp); font-size: 24px; line-height: 1; color: var(--gold); text-align: center; }
   .wr-tr-t { font-size: 15.5px; font-weight: 800; color: var(--text); }
   .wr-tr-s { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--coffee-2); word-break: keep-all; }
+  /* 결산 — 상장(2027-01-02) */
+  .wr-cert { position: relative; margin-bottom: 12px; padding: 26px 20px 22px; border: 1px solid var(--gold); border-radius: 14px; background: var(--card); text-align: center; }
+  .wr-cert::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--line); border-radius: 10px; pointer-events: none; }
+  .wr-cert-h { font-size: 12px; font-weight: 800; letter-spacing: .5em; text-indent: .5em; color: var(--muted); }
+  .wr-cert-t { margin-top: 12px; font-size: 26px; font-weight: 800; line-height: 1.25; color: var(--gold); word-break: keep-all; }
+  .wr-cert-g { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--coffee-2); }
+  .wr-cert-also { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
+  .wr-cert-also span { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--text); }
+  .wr-cert-n { margin-top: 18px; font-size: 19px; font-weight: 800; color: var(--text); }
+  .wr-cert-c { margin: 10px auto 0; max-width: 300px; font-size: 13.5px; line-height: 1.75; color: var(--text); word-break: keep-all; }
+  .wr-cert-f { margin-top: 18px; font-size: 11.5px; color: var(--muted); }
+  .wr-cert-f b { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 800; letter-spacing: .04em; color: var(--coffee-2); }
+  .wr-cert-more { margin: 2px 4px 8px; font-size: 12px; font-weight: 800; color: var(--muted); }

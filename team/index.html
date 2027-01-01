@@ -1013,7 +1013,23 @@ function siteTypeOf(s){
   if(/풋살|futsal/i.test(lb)) return '풋살';
   return '기타';                                 // EVENT 등 그 외
 }
-// 사이트의 세션 + 참석(yes) 신청자를 빌더 세션 초안으로 가져옴. 이미 있는 날짜는 보존.
+// ⚠️ 신청 명단은 세션 당일까지 계속 바뀐다. 예전엔 앞으로 열릴 세션까지 한꺼번에 가져와 '그 시점의 신청자'로 굳었고,
+//    이미 있는 날짜는 다시 못 가져와서 12/16(10명↔신청 24명)·12/30(10명↔신청 21명)처럼 명단이 어긋났다(2027-01-01 총괄 제보).
+//    → ① 지난 세션·오늘 세션만 가져온다 ② 이미 있는 세션도 신청 명단과 다르면 '다시 맞추기'를 고를 수 있다.
+function siteTodayStr(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// 사이트 세션의 참석(yes) 신청자 → 빌더 선수 id 목록. 앱의 member_id = 빌더 선수 id(앱이 빌더 명단을 병합해 쓰므로) — id로 먼저 맞추고,
+// 옛 사이트 명단(roster) 이름은 보조로만. (예전엔 이름으로만 맞춰 신규 회원이 경고 없이 빠졌다 — 2026-10-10 총괄 제보)
+function siteYesIds(s, store, unmatched){
+  const nameId = {}; players.forEach(p=>{ nameId[p.name]=p.id; });
+  const bIds = new Set(players.map(p=>p.id)), out=[];
+  ((store.yesBy||{})[s.id]||[]).forEach(mid=>{
+    if(bIds.has(mid)){ if(!out.includes(mid)) out.push(mid); return; }
+    const nm=(store.idName||{})[mid]; const bid=nm?nameId[nm]:undefined;
+    if(bid!=null){ if(!out.includes(bid)) out.push(bid); } else if(unmatched) unmatched.add(nm || ('id '+mid));
+  });
+  return out;
+}
+// 사이트의 세션 + 참석(yes) 신청자를 빌더 세션 초안으로 가져옴. 이미 있는 날짜는 보존(원하면 신청 명단으로 다시 맞춤).
 async function importFromSite(){
   if(!tbSb){ alert('클라우드 연결이 없어요.'); return; }
   setCloudLabel('사이트 불러오는 중…');
@@ -1032,20 +1048,30 @@ async function importFromSite(){
     const existingDates = new Set(sessions.map(s=>s.date));
     window._siteImport = { siteSessions, idName, yesBy, guestExtra };
     const sorted = [...siteSessions].filter(s=>s.date).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-    const selectable = sorted.filter(s=>!existingDates.has(s.date)).length;
+    const today = siteTodayStr();
+    const selectable = sorted.filter(s=>!existingDates.has(s.date) && s.date<=today).length;
     const rows = sorted.map(s=>{
       const cnt = (yesBy[s.id]||[]).length;
       const gcnt = (guestExtra[s.id]||0);
-      const exists = existingDates.has(s.date);
+      const exists = existingDates.has(s.date), future = s.date > today;
       const label = typeLabel(siteTypeOf(s));
-      return `<label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;${exists?'opacity:0.5;cursor:not-allowed':'cursor:pointer'}">`
-        + `<input type="checkbox" class="siteImportChk" value="${s.id}" ${exists?'disabled':'checked'} style="width:16px;height:16px;flex-shrink:0">`
+      // 이미 빌더에 있는 세션: 지금 신청 명단과 다르면 '다시 맞추기'를 고를 수 있게(기본은 꺼짐 — 세션 뒤 직접 고친 확정본을 지키기 위해)
+      let refresh = '';
+      if(exists && !future){
+        const b = sessions.find(x=>x.date===s.date), cur = (b && b.attendees) || [], yes = siteYesIds(s, window._siteImport);
+        const same = cur.length===yes.length && yes.every(id=>cur.includes(id));
+        refresh = same ? ' · 신청 명단과 같음'
+          : `</div><label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:700;color:#2f855a;cursor:pointer"><input type="checkbox" class="siteRefreshChk" value="${s.id}" style="width:15px;height:15px;flex-shrink:0"> 신청 명단으로 다시 맞추기 (빌더 ${cur.length}명 → 신청 ${yes.length}명)</label><div>`;
+      }
+      const off = exists || future;
+      return `<div style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px">`
+        + `<input type="checkbox" class="siteImportChk" value="${s.id}" ${off?'disabled':'checked'} style="width:16px;height:16px;flex-shrink:0;margin-top:2px${off?';opacity:0.4':''}">`
         + `<div style="flex:1;min-width:0">`
-        + `<div style="font-size:14px;font-weight:700;color:#1a202c">${s.date} · ${label}</div>`
-        + `<div style="font-size:12px;color:#718096">신청 ${cnt}명${gcnt?` · 게스트 ${gcnt}명`:''}${exists?' · 이미 빌더에 있음':''}</div>`
-        + `</div></label>`;
+        + `<div style="font-size:14px;font-weight:700;color:${off?'#a0aec0':'#1a202c'}">${s.date} · ${label}</div>`
+        + `<div style="font-size:12px;color:#718096">신청 ${cnt}명${gcnt?` · 게스트 ${gcnt}명`:''}${future?' · 아직 안 지난 일정 — 당일부터 가져올 수 있어요':(exists?' · 이미 빌더에 있음':'')}${refresh}</div>`
+        + `</div></div>`;
     }).join('');
-    const head = `<div style="font-size:12px;color:#718096;margin-bottom:10px">가져올 세션을 선택하세요. 이미 빌더에 있는 날짜는 확정본 보호를 위해 제외됩니다.<br>가져온 참석자는 "신청" 기준 초안이니, 세션 후 실제 출석을 확정해 주세요.</div>`
+    const head = `<div style="font-size:12px;color:#718096;margin-bottom:10px">가져올 세션을 선택하세요. 신청 명단은 당일까지 계속 바뀌므로 <b>지난 세션과 오늘 세션만</b> 가져옵니다.<br>이미 빌더에 있는 날짜는 그대로 두고, 신청 명단과 다르면 '다시 맞추기'를 고를 수 있어요.<br>가져온 참석자는 "신청" 기준 초안이니, 세션 후 실제 출석을 확정해 주세요.</div>`
       + (selectable ? `<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#4a5568;margin-bottom:8px;font-weight:700;cursor:pointer"><input type="checkbox" id="siteImportAll" checked onclick="document.querySelectorAll('.siteImportChk:not(:disabled)').forEach(c=>c.checked=this.checked)"> 전체 선택</label>` : '');
     document.getElementById('siteImportBody').innerHTML = head + (rows || '<div style="text-align:center;color:#a0aec0;padding:20px">세션이 없어요</div>');
     setCloudLabel('☁ 동기화됨');
@@ -1057,7 +1083,9 @@ async function importFromSite(){
 async function confirmSiteImport(){
   const store = window._siteImport; if(!store){ return; }
   const checked = [...document.querySelectorAll('.siteImportChk:checked')].map(c=>c.value);
-  if(!checked.length){ alert('가져올 세션을 선택해 주세요.'); return; }
+  const refreshIds = [...document.querySelectorAll('.siteRefreshChk:checked')].map(c=>c.value);
+  if(!checked.length && !refreshIds.length){ alert('가져올 세션을 선택해 주세요.'); return; }
+  if(refreshIds.length && !confirm(`이미 빌더에 있는 세션 ${refreshIds.length}개의 참석자를 지금 신청 명단으로 바꿔요.\n그 세션에서 직접 고친 참석자는 사라져요. 계속할까요?`)) return;
   // ⚠️ 저장 직전 클라우드 최신 팀빌더 상태로 갱신 — 다른 기기/탭에서 설정한 값(예: 세션 guests)이
   //    오래된 인메모리로 덮어써지는(stale overwrite) 문제 방지.
   if(tbSb){
@@ -1075,31 +1103,29 @@ async function confirmSiteImport(){
       }
     }catch(e){}
   }
-  const { siteSessions, idName, yesBy, guestExtra={} } = store;
-  const nameId = {}; players.forEach(p=>{ nameId[p.name]=p.id; });
+  const { siteSessions, guestExtra={} } = store;
   const existingDates = new Set(sessions.map(s=>s.date));
-  let added=0, skipped=0; const unmatched=new Set();
+  const today = siteTodayStr();
+  let added=0, skipped=0, refreshed=0; const unmatched=new Set();
+  // 이미 있는 세션을 신청 명단으로 다시 맞추기 — 참석자만 바꾸고 메모·게스트 수·그 밖의 값은 그대로 둔다
+  refreshIds.forEach(sid=>{
+    const s = siteSessions.find(x=>String(x.id)===String(sid));
+    if(!s || !s.date || s.date>today){ return; }
+    const b = sessions.find(x=>x.date===s.date); if(!b){ return; }
+    b.attendees = siteYesIds(s, store, unmatched); refreshed++;
+  });
   checked.forEach(sid=>{
     const s = siteSessions.find(x=>String(x.id)===String(sid));
     if(!s || !s.date){ return; }
-    if(existingDates.has(s.date)){ skipped++; return; }
-    const attendees=[];
-    // ⚠️ 앱의 member_id = 빌더 선수 id(앱이 빌더 명단을 병합해 쓰므로). id로 먼저 맞추고, 옛 사이트 명단(roster) 이름은 보조로만.
-    //    예전엔 roster 이름으로만 매칭해서, roster 스냅샷 이후 빌더에 추가된 신규(심지수·이찬영·신현오·유경무·김우정)가
-    //    '제외된 이름' 경고도 없이 조용히 빠졌다(2026-10-10 총괄 제보).
-    const bIds = new Set(players.map(p=>p.id));
-    (yesBy[s.id]||[]).forEach(mid=>{
-      if(bIds.has(mid)){ attendees.push(mid); return; }
-      const nm=idName[mid]; const bid=nm?nameId[nm]:undefined;
-      if(bid!=null) attendees.push(bid); else unmatched.add(nm || ('id '+mid));
-    });
+    if(existingDates.has(s.date) || s.date>today){ skipped++; return; }
+    const attendees = siteYesIds(s, store, unmatched);
     sessions.unshift({ id:Date.now()+Math.floor(Math.random()*100000), date:s.date, type:siteTypeOf(s), notes:(s.desc||''), guests:(guestExtra[s.id]||0), extraNames:[], attendees, lastMinuteAbsentIds:[] });
     existingDates.add(s.date); added++;
   });
   sessions.sort((a,b)=>b.date.localeCompare(a.date));
   recalcAttendance(); save(); renderAll();
   document.getElementById('siteImportModal').style.display='none';
-  let msg = `세션 ${added}개 가져왔어요` + (skipped?` (이미 있는 ${skipped}개는 건너뜀)`:'') + '.';
+  let msg = `세션 ${added}개 가져왔어요` + (skipped?` (이미 있거나 아직 안 지난 ${skipped}개는 건너뜀)`:'') + '.' + (refreshed?`\n이미 있던 세션 ${refreshed}개는 신청 명단으로 다시 맞췄어요.`:'');
   if(unmatched.size) msg += `\n\n빌더 명단에 없어 제외된 이름: ${[...unmatched].join(', ')}`;
   msg += '\n\n가져온 참석자는 "신청" 기준 초안이에요. 세션별로 실제 출석을 확정해 주세요.';
   setCloudLabel('☁ 동기화됨');

@@ -142,7 +142,56 @@ async function wrapLoad(){
     me.bestMonth = me.monthly.filter(x => x.mine).sort((x, y) => y.mine - x.mine || x.m - y.m)[0] || null;
   }
 
-  _wrapData = { nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
+  // ── 한 해의 특징(2027-01-01 총괄 요청) — 기록에서 뚜렷하게 드러난 것만 문장으로 뽑는다. 기준에 못 미치면 그 줄은 내지 않는다(없는 특징을 지어내지 않게).
+  //    풋살 기록만 쓴다(회식·야유회 같은 모임은 인원 규모가 달라 비교에서 뺀다) → '월별 평균 참석' 그래프(모든 일정)와 숫자가 조금 다를 수 있다.
+  const traits = [];
+  try {
+    const n1 = s => att(s).length, r1 = v => Math.round(v * 10) / 10;
+    const avgOf = (list, f) => list.length ? list.reduce((a, s) => a + (f || n1)(s), 0) / list.length : 0;
+    const isF = id => capGender(byId[id]) === '여', nF = s => att(s).filter(isF).length;
+    const fm = []; for (let m = 1; m <= 12; m++) { const mm = String(m).padStart(2, '0'), list = futsal.filter(s => s.date.slice(5,7) === mm); if (list.length >= 2) fm.push({ m, avg: avgOf(list), w: avgOf(list, nF) }); }
+    const futTotal = futsal.reduce((a, s) => a + n1(s), 0);
+    // ① 수요일 — 첫 수요일 풋살부터 마지막 수요일 풋살까지, 수요일 가운데 몇 번을 했나
+    const wed = futsal.filter(s => new Date(s.date + 'T00:00').getDay() === 3);
+    if (wed.length >= 20) {
+      let all = 0; for (let t = new Date(wed[0].date + 'T00:00'), e = new Date(wed[wed.length - 1].date + 'T00:00'); t <= e; t.setDate(t.getDate() + 7)) all++;
+      const fc = {}; futsal.forEach(s => att(s).forEach(id => { fc[id] = (fc[id] || 0) + 1; }));
+      const half = Object.values(fc).filter(v => v >= futsal.length / 2).length;
+      if (wed.length / all >= 0.9) traits.push({ k: 'wed', tag: '수요일 개근', t: '수요일을 지킨 해', s: `수요일 ${all}번 가운데 ${wed.length}번 풋살을 했어요.${half >= 5 ? ` 그 절반 이상을 나온 멤버가 ${half}명이에요.` : ''}` });
+    }
+    // ② 규모 — 첫 달과 가장 붐빈 달
+    if (fm.length >= 6) {
+      const first = fm[0], peak = fm.slice().sort((x, y) => y.avg - x.avg || x.m - y.m)[0];
+      if (peak.m > first.m && first.avg > 0 && peak.avg >= first.avg * 1.3) { const dbl = peak.avg >= first.avg * 1.9;
+        traits.push({ k: 'grow', tag: dbl ? '두 배 성장' : '규모 성장', t: dbl ? '두 배로 커진 해' : '점점 커진 해', s: `풋살 한 번에 모인 인원이 ${first.m}월 평균 ${r1(first.avg)}명에서 가장 붐빈 ${peak.m}월 ${r1(peak.avg)}명으로 늘었어요.` }); }
+    }
+    // ③ 리그 — 리그가 있던 달과 없던 달
+    if (lgRows.length) {
+      const lm = lgRows.map(r => r.m), inLg = s => lm.includes(Number(s.date.slice(5,7)));
+      const a1 = futsal.filter(inLg), a0 = futsal.filter(s => !inLg(s));
+      if (a1.length >= 3 && a0.length >= 3 && avgOf(a1) >= avgOf(a0) * 1.15) {
+        const top3 = futsal.slice().sort((x, y) => n1(y) - n1(x)).slice(0, 3);
+        const sc = lgRows.filter(r => r.score), bw = sc.filter(r => r.score.b > r.score.w).length, ww = sc.filter(r => r.score.w > r.score.b).length, dr = sc.length - bw - ww;
+        const rec = sc.length >= 2 ? ` 리그 전적은 BLACK ${[bw ? bw + '승' : '', dr ? dr + '무' : '', ww ? ww + '패' : ''].filter(Boolean).join(' ')}.` : '';
+        traits.push({ k: 'league', tag: '리그 효과', t: '리그가 불을 붙인 해', s: `리그가 있던 달(${lm.join(' · ')}월)엔 풋살 평균 ${r1(avgOf(a1))}명, 그 밖의 달엔 ${r1(avgOf(a0))}명이 나왔어요.${top3.length === 3 && top3.every(inLg) ? ' 가장 많이 모인 세 번도 모두 리그 달이었어요.' : ''}${rec}` });
+      }
+    }
+    // ④ 새 멤버 — 합류 인원과, 하반기 풋살 참석에서 차지한 몫
+    if (newbies.length >= 3) {
+      const isNew = id => (byId[id].joinDate || '').startsWith(WRAP_YEAR), h2 = futsal.filter(s => s.date.slice(5,7) >= '07');
+      const h2All = h2.reduce((a, s) => a + n1(s), 0), h2New = h2.reduce((a, s) => a + att(s).filter(isNew).length, 0), share = h2All ? Math.round(h2New / h2All * 100) : 0;
+      const nowN = players.filter(p => (p.status || 'active') !== 'former').length;
+      traits.push({ k: 'new', tag: `새 멤버 ${newbies.length}명`, t: share >= 10 ? '새 얼굴이 자리 잡은 해' : '새 얼굴이 늘어난 해', s: `지금 회원 ${nowN}명 가운데 ${newbies.length}명이 올해 합류했어요.${share >= 10 ? ` 하반기 풋살 참석의 ${share}%가 새 멤버였어요.` : ''}` });
+    }
+    // ⑤ 여자 회원 — 한 번에 나온 인원의 변화와 전체 참석에서의 몫
+    if (fm.length >= 6 && futTotal) {
+      const first = fm[0], peak = fm.slice().sort((x, y) => y.w - x.w || x.m - y.m)[0], share = Math.round(futsal.reduce((a, s) => a + nF(s), 0) / futTotal * 100);
+      if (peak.m > first.m && first.w > 0 && peak.w >= first.w * 1.5 && share >= 15)
+        traits.push({ k: 'women', tag: '여자 회원 증가', t: '여자 회원이 늘어난 해', s: `풋살 한 번에 나온 여자 회원이 ${first.m}월 평균 ${r1(first.w)}명에서 ${peak.m}월 ${r1(peak.w)}명으로 늘었어요. 올해 풋살 참석의 ${share}%가 여자 회원이었어요.` });
+    }
+  } catch(e){}
+
+  _wrapData = { traits, nSess: sess.length, nFutsal: futsal.length, first: sess[0] ? sess[0].date : null, last: sess.length ? sess[sess.length-1].date : null,
     totalAtt, avg: sess.length ? Math.round(totalAtt / sess.length) : 0, uniq: Object.keys(cnt).length, guests: sess.reduce((a,s) => a + (Number(s.guests) || 0), 0),
     maxS: maxS ? { date: maxS.date, n: att(maxS).length } : null, months, newbies, topRate, rateMin,
     awards, yearTop, lgRows, friendlies, timeline, firsts, me, nameOf: id => (byId[id] || {}).name || '' };
@@ -185,7 +234,7 @@ async function renderWrap(){
   // 탭: 전체 결산 / 나의 결산 (로그인한 회원에게 기록이 있을 때만 '나의 결산')
   if (!me && _wrapTab === 'me') _wrapTab = 'all';
   const showAll = _wrapTab === 'all';
-  const secs = [['num', '숫자'], d.firsts.length ? ['first', '시작'] : null, ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
+  const secs = [d.traits.length ? ['trait', '특징'] : null, ['num', '숫자'], d.firsts.length ? ['first', '시작'] : null, ['att', '출석'], d.timeline.length ? ['events', '이벤트'] : null, d.awards.length ? ['awards', '수상'] : null, (d.lgRows.length || d.friendlies.length) ? ['league', '리그'] : null, d.newbies.length ? ['new', '새 멤버'] : null, ['share', '공유']].filter(Boolean);
   // 나의 결산 섹션 칩 — 아래 meHtml 의 섹션 노출 조건과 같게 맞춘다
   const secsMe = me ? [['mcard', '기록'], me.count ? ['myear', '한 해'] : null, (me.badges && typeof BADGE_DEFS !== 'undefined') ? ['mbadge', '뱃지'] : null, (me.count || me.total) ? ['mmonth', '월별'] : null, (me.votes || me.wins.length) ? ['mvote', '받은 표'] : null, ['mshare', '공유']].filter(Boolean) : [];
   html += `
@@ -270,6 +319,13 @@ async function renderWrap(){
     </div>`;
   }
   let allHtml = '';
+  if (d.traits.length) allHtml += `
+    <div class="section-title" id="wrS-trait">${WRAP_YEAR}년은 이런 해${wrapQ('trait')}</div>
+    <div class="wr-tip hidden" id="wrTip-trait">기록에서 뚜렷하게 드러난 것만 뽑았어요. 풋살 기록만으로 계산해서(회식 · 야유회 같은 모임 제외), 모든 일정을 합친 아래 '월별 평균 참석'과는 숫자가 조금 달라요.</div>
+    <div class="card">
+      <div class="wr-chips wr-tr-tags">${d.traits.map(x => `<span class="wr-chip">${esc(x.tag)}</span>`).join('')}</div>
+      ${d.traits.map((x, i) => `<div class="wr-tr"><span class="wr-tr-n">${i + 1}</span><div><div class="wr-tr-t">${esc(x.t)}</div><div class="wr-tr-s">${esc(x.s)}</div></div></div>`).join('')}
+    </div>`;
   allHtml += `
     <div class="section-title" id="wrS-num">숫자로 본 ${WRAP_YEAR}</div>
     <div class="card">

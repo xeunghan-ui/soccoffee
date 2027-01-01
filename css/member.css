@@ -1185,3 +1185,10 @@
   .wr-bt-opt .g { flex: 0 0 auto; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: 10.5px; font-weight: 800; color: var(--muted); }
   .wr-bt-opt .at { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--muted); }
   .wr-bt-cfg { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--text); }
+  /* 결산 — 한 해의 특징(2027-01-01) */
+  .wr-tr-tags { margin-bottom: 4px; }
+  .wr-tr { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); }
+  .wr-tr:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .wr-tr-n { flex: 0 0 auto; width: 22px; font-family: var(--disp); font-size: 24px; line-height: 1; color: var(--gold); text-align: center; }
+  .wr-tr-t { font-size: 15.5px; font-weight: 800; color: var(--text); }
+  .wr-tr-s { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--coffee-2); word-break: keep-all; }
